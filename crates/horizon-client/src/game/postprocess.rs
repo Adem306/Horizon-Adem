@@ -11,20 +11,29 @@ use std::sync::Arc;
 /// Block.UPDATE_INVISIBLE | UPDATE_KNOWN_SHAPE | UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS.
 const POSTPROCESS_FLAGS: i32 = 276;
 
+/// Cap chunks post-processed per tick so rapid chunk exploration on Android
+/// spreads fluid/neighbour updates across ticks instead of stalling one tick.
+const MAX_POSTPROCESS_CHUNKS_PER_TICK: usize = 4;
+
 impl Game<'_> {
     pub(super) fn postprocess_chunks(&mut self) -> Result<()> {
-        let ready: Vec<(i32, i32)> = self
-            .world
-            .chunks
-            .iter()
-            .filter(|(_, c)| c.lit && !c.postprocess.is_empty())
-            .map(|(k, _)| *k)
-            .filter(|&(x, z)| {
-                (-1..=1)
-                    .all(|dz| (-1..=1).all(|dx| self.world.chunks.contains_key(&(x + dx, z + dz))))
-            })
-            .collect();
-        if ready.is_empty() {
+        let mut ready = [(0i32, 0i32); MAX_POSTPROCESS_CHUNKS_PER_TICK];
+        let mut ready_len = 0usize;
+        for (&(x, z), c) in &self.world.chunks {
+            if c.lit
+                && !c.postprocess.is_empty()
+                && (-1..=1).all(|dz| {
+                    (-1..=1).all(|dx| self.world.chunks.contains_key(&(x + dx, z + dz)))
+                })
+            {
+                ready[ready_len] = (x, z);
+                ready_len += 1;
+                if ready_len == MAX_POSTPROCESS_CHUNKS_PER_TICK {
+                    break;
+                }
+            }
+        }
+        if ready_len == 0 {
             return Ok(());
         }
         // The ticks the marks schedule go to the chunks' containers, which a
@@ -32,13 +41,21 @@ impl Game<'_> {
         // (`LevelChunk.registerTickContainerInLevel` comes before
         // `postProcessGeneration`).
         self.sync_tick_chunks();
-        for key in ready {
+        let mut batch_marks: Vec<[i32; 3]> = Vec::new();
+        for &key in &ready[..ready_len] {
             let Some(chunk) = self.world.chunks.get_mut(&key) else {
                 continue;
             };
             let marks = std::mem::take(&mut Arc::make_mut(chunk).postprocess);
+            if batch_marks.is_empty() {
+                batch_marks = marks;
+            } else {
+                batch_marks.extend(marks);
+            }
+        }
+        if !batch_marks.is_empty() {
             self.with_level(|b, level, ticks| {
-                for [x, y, z] in marks {
+                for [x, y, z] in batch_marks {
                     let pos = BlockPos::new(x, y, z);
                     let state = level.world.block(x, y, z);
                     let facts = level.facts.get(state);

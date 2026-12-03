@@ -545,6 +545,22 @@ impl Game<'_> {
                 self.world
                     .light(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32)
             };
+            let mut rope_lo = glam::DVec3::splat(f64::INFINITY);
+            let mut rope_hi = glam::DVec3::splat(f64::NEG_INFINITY);
+            for &(s, e, _) in &ends {
+                rope_lo = rope_lo.min(s.min(e));
+                rope_hi = rope_hi.max(s.max(e));
+            }
+            let mid = (rope_lo + rope_hi) * 0.5;
+            if !self.entity_in_view(
+                camera,
+                mid,
+                64.0 * self.view_scale(),
+                rope_lo - glam::DVec3::splat(0.5),
+                rope_hi + glam::DVec3::splat(0.5),
+            ) {
+                continue;
+            }
             // Block and sky light averaged between the two ends.
             let (a, b) = (light(ends[0].0), light(ends[0].1));
             let packed = pack_light((((a >> 4) + (b >> 4)) / 2) << 4 | (((a & 15) + (b & 15)) / 2));

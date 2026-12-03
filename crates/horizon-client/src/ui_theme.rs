@@ -159,6 +159,8 @@ struct Fonts {
 impl Fonts {
     fn load() -> Self {
         let f = |b: &'static [u8]| FontRef::try_from_slice(b).expect("bundled font");
+        // `horizon_theme::fonts::PIXEL_*` aliases the bundled Monocraft v4.2.1 Minecraft
+        // pixel typeface (SIL OFL 1.1) across Regular, SemiBold, Bold, and Mono faces.
         Self {
             faces: [
                 f(horizon_theme::fonts::PIXEL_MEDIUM),
@@ -171,11 +173,19 @@ impl Fonts {
     fn face(&self, f: Face) -> &FontRef<'static> {
         &self.faces[f as usize]
     }
-    /// The ab_glyph scale for an em size in pixels.
+    /// The ab_glyph scale for an em size in physical pixels, optically calibrated
+    /// for Monocraft's 6x9 Minecraft pixel grid (`units_per_em = 1080`, `ascent = 1200`)
+    /// and snapped to exact 9px grid multiples when within ±1.5px so pixel strokes
+    /// lock 1:1 onto physical screen pixels without subpixel blur.
     fn scale(&self, f: Face, px: f32) -> PxScale {
         let font = self.face(f);
         let upem = font.units_per_em().unwrap_or(1000.0);
-        PxScale::from(px * font.height_unscaled() / upem)
+        let mut em_px = (px * 0.88).max(7.0);
+        let nearest_grid = (em_px / 9.0).round() * 9.0;
+        if nearest_grid >= 9.0 && (em_px - nearest_grid).abs() <= 1.5 {
+            em_px = nearest_grid;
+        }
+        PxScale::from(em_px * font.height_unscaled() / upem)
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -845,12 +855,12 @@ impl Cache {
         })
     }
     fn glyph(&mut self, atlas: &HudAtlas, face: Face, id: ab_glyph::GlyphId, px: f32) -> Cached {
-        let size = (px * 4.0).round() as u16;
+        let size = px.round().clamp(8.0, 512.0) as u16;
         let key = Key::Glyph(face, id.0, size);
         if let Some(c) = self.entries.get(&key) {
             return *c;
         }
-        let scale = self.fonts.scale(face, f32::from(size) / 4.0);
+        let scale = self.fonts.scale(face, f32::from(size));
         let glyph = id.with_scale_and_position(scale, ab_glyph::point(0.0, 0.0));
         let made = match self.fonts.face(face).outline_glyph(glyph) {
             Some(outline) => {
@@ -862,9 +872,11 @@ impl Cache {
                         alpha[(y * w + x) as usize] = c;
                     }
                 });
-                // Light text on dark backgrounds reads thin: a gentle boost.
+                // Crisp pixel-font coverage shaping: suppress faint subpixel fringe
+                // while locking solid strokes to full opacity for razor-sharp readability.
                 for a in &mut alpha {
-                    *a = a.powf(0.85);
+                    let t = ((*a - 0.16) / 0.54).clamp(0.0, 1.0);
+                    *a = t * t * (3.0 - 2.0 * t);
                 }
                 Cached {
                     rect: self.upload(atlas, w, h, &alpha),
@@ -1150,11 +1162,18 @@ impl<'a> Ui<'a> {
         ui
     }
 
+    /// Snap logical font size in dp to whole integer physical pixels so pixel
+    /// glyphs never rasterize at blurry fractional sizes and atlas usage stays lean.
+    #[inline]
+    fn snap_font_px(&self, size: f32) -> f32 {
+        (size * self.density).round().max(8.0)
+    }
+
     pub fn fit_text(&self, face: Face, size: f32, text: &str, width: f32) -> String {
         if text.is_empty() || width <= 0.0 {
             return String::new();
         }
-        let px = (size * self.density * 4.0).round() / 4.0;
+        let px = self.snap_font_px(size);
         let max_px = width * self.density;
         with_cache(self.atlas, |cache| {
             let font = cache.fonts.face(face);
@@ -1513,17 +1532,18 @@ impl<'a> Ui<'a> {
         let theme = active_theme();
         let track_w = 52.0;
         let track_h = 28.0;
-        let track_r = 9.0;
+        let track_r = 6.0;
         if on {
             self.rounded(x, y, track_w, track_h, track_r, theme.accent);
+            self.stroke_rounded(x, y, track_w, track_h, track_r, 2.0, theme.accent);
             let thumb_d = 20.0;
             let tx = x + track_w - thumb_d - 4.0;
             let ty = y + (track_h - thumb_d) * 0.5;
-            self.rounded(tx, ty, thumb_d, thumb_d, 6.5, theme.on_accent);
+            self.rounded(tx, ty, thumb_d, thumb_d, 5.0, theme.on_accent);
             self.icon(Icon::Check, tx + 3.0, ty + 3.0, 14.0, theme.accent);
         } else {
             self.rounded(x, y, track_w, track_h, track_r, theme.surface_dim);
-            self.stroke_rounded(x, y, track_w, track_h, track_r, 1.5, theme.border_strong);
+            self.stroke_rounded(x, y, track_w, track_h, track_r, 2.0, theme.border_strong);
             let thumb_d = 16.0;
             let tx = x + 6.0;
             let ty = y + (track_h - thumb_d) * 0.5;
@@ -1534,9 +1554,10 @@ impl<'a> Ui<'a> {
     /// Draw an authentic Material You 3 Checkbox with label (`[✓] Label`) and return total width.
     pub fn m3_checkbox(&mut self, x: f32, y: f32, size: f32, checked: bool, label: &str) -> f32 {
         let theme = active_theme();
-        let r = (size * 0.28).clamp(4.0, 7.0);
+        let r = (size * 0.25).clamp(4.0, 6.0);
         if checked {
             self.rounded(x, y, size, size, r, theme.accent);
+            self.stroke_rounded(x, y, size, size, r, 2.0, theme.accent);
             let icon_s = (size - 4.0).max(10.0);
             self.icon(
                 Icon::Check,
@@ -1547,7 +1568,7 @@ impl<'a> Ui<'a> {
             );
         } else {
             self.rounded(x, y, size, size, r, theme.surface_dim);
-            self.stroke_rounded(x, y, size, size, r, 1.6, theme.border_strong);
+            self.stroke_rounded(x, y, size, size, r, 2.0, theme.border_strong);
         }
         if !label.is_empty() {
             let tw = self.text(
@@ -1921,8 +1942,17 @@ impl<'a> Ui<'a> {
                 bar_y,
                 rem_w,
                 bar_h,
-                bar_h * 0.5,
+                bar_h * 0.4,
                 theme.surface_bright,
+            );
+            self.stroke_rounded(
+                rem_x,
+                bar_y,
+                rem_w,
+                bar_h,
+                bar_h * 0.4,
+                1.5,
+                theme.border,
             );
             if rem_w > 8.0 {
                 let dot_d = (bar_h * 0.55).clamp(3.0, 4.5);
@@ -2086,10 +2116,10 @@ impl<'a> Ui<'a> {
         } else {
             (1.0 - spring) * 10.0
         };
-        let h = 30.0;
-        let fitted = self.fit_text(Face::Medium, 12.0, text, (max_w - 42.0).max(48.0));
-        let tw = self.measure(Face::Medium, 12.0, &fitted);
-        let bar_w = (tw + 40.0).clamp(110.0, max_w);
+        let h = 36.0;
+        let fitted = self.fit_text(Face::SemiBold, 12.0, text, (max_w - 44.0).max(48.0));
+        let tw = self.measure(Face::SemiBold, 12.0, &fitted);
+        let bar_w = (tw + 44.0).clamp(120.0, max_w);
         let by = y + slide;
 
         let accent_c = if is_error { theme.danger } else { theme.accent };
@@ -2098,37 +2128,38 @@ impl<'a> Ui<'a> {
             by,
             bar_w,
             h,
-            8.0,
-            color::with_alpha(theme.surface_bright, 0.96 * alpha),
+            6.0,
+            color::with_alpha(theme.surface_bright, 0.98 * alpha),
         );
-        self.border(
+        self.stroke_rounded(
             x,
             by,
             bar_w,
             h,
-            8.0,
-            color::with_alpha(accent_c, 0.78 * alpha),
+            6.0,
+            2.0,
+            color::with_alpha(accent_c, 0.92 * alpha),
         );
         self.rounded(
-            x + 4.0,
-            by + 6.0,
+            x + 5.0,
+            by + 7.0,
             3.0,
-            h - 12.0,
+            h - 14.0,
             1.5,
             color::with_alpha(accent_c, alpha),
         );
         self.icon(
             if is_error { Icon::Close } else { Icon::Check },
-            x + 12.0,
-            by + 8.0,
+            x + 13.0,
+            by + 11.0,
             14.0,
             color::with_alpha(accent_c, alpha),
         );
         self.text(
-            Face::Medium,
+            Face::SemiBold,
             12.0,
-            x + 30.0,
-            by + 6.0,
+            x + 32.0,
+            by + 9.0,
             color::with_alpha(theme.text_primary, alpha),
             &fitted,
         );
@@ -2190,7 +2221,7 @@ impl<'a> Ui<'a> {
     }
 
     /// Renders a single-line helper/hint string at `(x, y)` within `w` dp, auto-scaling
-    /// font size from `10.5` down to `9.0` if needed so it clips cleanly on a single line.
+    /// font size from `10.8` down to a `10.0dp` readability floor so Monocraft stays crisp.
     pub fn hint_line(&mut self, x: f32, y: f32, w: f32, text: &str, color: Color) {
         if w <= 4.0 || text.is_empty() {
             return;
@@ -2199,9 +2230,9 @@ impl<'a> Ui<'a> {
             .chars()
             .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
             .collect();
-        let mut size = 10.5f32;
-        while size > 9.0 && self.measure(Face::Regular, size, &single_line) > w {
-            size = (size - 0.5).max(9.0);
+        let mut size = 10.8f32;
+        while size > 10.0 && self.measure(Face::Regular, size, &single_line) > w {
+            size = (size - 0.4).max(10.0);
         }
         self.text_clipped(Face::Regular, size, x, y, w, color, &single_line);
     }
@@ -2223,7 +2254,7 @@ impl<'a> Ui<'a> {
     ) -> [f32; 4] {
         let theme = active_theme();
         let accent = theme.accent;
-        let radius = (h * 0.18).clamp(6.0, 9.0);
+        let radius = 6.0;
         self.rounded(
             x,
             y,
@@ -2242,7 +2273,7 @@ impl<'a> Ui<'a> {
             w,
             h,
             radius,
-            if active { 1.6 } else { 1.0 },
+            if active { 2.0 } else { 1.5 },
             if active { accent } else { theme.border },
         );
         let pad = (w * 0.035).clamp(10.0, 14.0);
@@ -2259,9 +2290,9 @@ impl<'a> Ui<'a> {
             let label_max_w = (w - pad * 2.0).max(8.0);
             self.text_clipped(
                 Face::SemiBold,
-                8.5,
+                10.0,
                 x + pad,
-                y + 5.0,
+                y + 4.0,
                 label_max_w,
                 if active { accent } else { theme.text_muted },
                 label,
@@ -2280,7 +2311,7 @@ impl<'a> Ui<'a> {
                 x + pad,
                 text_y,
                 text_max_w,
-                color::with_alpha(theme.text_muted, 0.72),
+                color::with_alpha(theme.text_muted, 0.86),
                 hint,
             );
             0.0
@@ -2336,7 +2367,7 @@ impl<'a> Ui<'a> {
     // ---- text ----
     /// The advance of `text` in dp.
     pub fn measure(&self, face: Face, size: f32, text: &str) -> f32 {
-        let px = (size * self.density * 4.0).round() / 4.0;
+        let px = self.snap_font_px(size);
         with_cache(self.atlas, |c| {
             let font = c.fonts.face(face);
             let scaled = font.as_scaled(c.fonts.scale(face, px));
@@ -2373,10 +2404,10 @@ impl<'a> Ui<'a> {
         } else {
             color
         };
-        let px = (size * self.density * 4.0).round() / 4.0;
+        let px = self.snap_font_px(size);
         let real = color >> 24 != 0;
         let (x0, y0) = (self.px_x(x), self.px_y(y));
-        let box_px = line * self.density;
+        let box_px = (line * self.density).round();
         let atlas = self.atlas;
         let density = self.density;
         if text.is_empty() {
@@ -2390,7 +2421,7 @@ impl<'a> Ui<'a> {
                 let f = c.fonts.face(face).as_scaled(scale);
                 (f.ascent(), f.descent())
             };
-            let baseline = y0 + ((box_px - (ascent - descent)) / 2.0 + ascent).round();
+            let baseline = (y0 + ((box_px - (ascent - descent)) / 2.0 + ascent)).round();
             let mut pen = x0;
             let mut prev = None;
             for ch in text.chars() {
@@ -2404,7 +2435,7 @@ impl<'a> Ui<'a> {
                 if real && !ch.is_whitespace() {
                     let g = c.glyph(atlas, face, id, px);
                     if let Some(rect) = g.rect {
-                        quads.push(((pen + g.left).round(), baseline + g.top, rect));
+                        quads.push(((pen + g.left).round(), (baseline + g.top).round(), rect));
                     }
                 }
                 pen += advance;
@@ -2412,6 +2443,33 @@ impl<'a> Ui<'a> {
             }
             (pen - x0) / density
         });
+        // Authentic Minecraft crisp pixel drop-shadow for light/bright text so labels
+        // pop cleanly over both dark panels and translucent world/panorama backdrops.
+        let a_u8 = (color >> 24) & 0xff;
+        if a_u8 >= 96 {
+            let r = (color & 0xff) as f32 / 255.0;
+            let g = ((color >> 8) & 0xff) as f32 / 255.0;
+            let b = ((color >> 16) & 0xff) as f32 / 255.0;
+            let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            if luma > 0.42 {
+                let shadow_px = (self.density * 0.85).round().max(1.0);
+                let shadow_a = ((a_u8 as f32) * 0.58).round().clamp(0.0, 255.0) as u32;
+                let shadow_color = shadow_a << 24;
+                for &(gx, gy, rect) in &quads {
+                    self.emit_clipped_uv(
+                        gx + shadow_px,
+                        gy + shadow_px,
+                        gx + shadow_px + rect.w as f32,
+                        gy + shadow_px + rect.h as f32,
+                        rect.u0,
+                        rect.v0,
+                        rect.u1,
+                        rect.v1,
+                        shadow_color,
+                    );
+                }
+            }
+        }
         for &(gx, gy, rect) in &quads {
             self.emit_clipped_uv(
                 gx,
@@ -4165,8 +4223,8 @@ impl LauncherThemeConfig {
         } else {
             0xFFFFFF
         };
-        let text_primary_rgb = if is_light { 0x1A1626 } else { 0xF5F2FC };
-        let text_muted_rgb = if is_light { 0x5E5675 } else { 0xA39BBF };
+        let text_primary_rgb = if is_light { 0x1A1626 } else { 0xF4F7FB };
+        let text_muted_rgb = if is_light { 0x4A4460 } else { 0xB4C2D4 };
 
         // Solid fallback even if gradient mode is active
         let solid_fallback_rgb = if self.background_mode == BackgroundMode::Gradient {

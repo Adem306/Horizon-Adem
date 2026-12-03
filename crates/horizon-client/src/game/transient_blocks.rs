@@ -112,6 +112,9 @@ impl Game<'_> {
         });
         for (pos, block) in &shown {
             let at = glam::DVec3::new(f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]));
+            if !self.entity_in_view(camera, at, 64.0, at, at + glam::DVec3::ONE) {
+                continue;
+            }
             self.moving_block_vertices(
                 block.state,
                 horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]),

@@ -5,13 +5,67 @@ use jni::{
     objects::{GlobalRef, JObject, JValue},
 };
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+
+enum PadHapticTarget {
+    Manager(GlobalRef),
+    Legacy(GlobalRef),
+    Unsupported,
+}
+
+struct CachedPadHaptic {
+    device_id: i32,
+    target: PadHapticTarget,
+}
+
+static CACHED_SDK_INT: AtomicI32 = AtomicI32::new(0);
+static CACHED_ROTATION: AtomicI32 = AtomicI32::new(-1);
+static ROTATION_LISTENER_ACTIVE: AtomicBool = AtomicBool::new(false);
+static INPUT_DEVICES_DIRTY: AtomicBool = AtomicBool::new(true);
+static INPUT_LISTENER_ACTIVE: AtomicBool = AtomicBool::new(false);
+
 thread_local! {
     static EDIT: RefCell<Option<String>> = const { RefCell::new(None) };
     static MULTILINE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static VIBRATOR: RefCell<Option<Option<GlobalRef>>> = const { RefCell::new(None) };
     static VIBRATING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static PAD_VIBRATOR: RefCell<Option<GlobalRef>> = const { RefCell::new(None) };
-    static PAD_HAPTIC_DEVICE: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+    static PAD_VIBRATING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PAD_HAPTIC_CACHE: RefCell<Option<CachedPadHaptic>> = const { RefCell::new(None) };
+    static POWER_MANAGER: RefCell<Option<GlobalRef>> = const { RefCell::new(None) };
+}
+
+fn android_sdk_int(env: &mut JNIEnv<'_>) -> jni::errors::Result<i32> {
+    let cached = CACHED_SDK_INT.load(Ordering::Relaxed);
+    if cached > 0 {
+        return Ok(cached);
+    }
+    let sdk = env
+        .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
+        .i()?;
+    if sdk > 0 {
+        CACHED_SDK_INT.store(sdk, Ordering::Relaxed);
+    }
+    Ok(sdk)
+}
+
+/// Pushed by HorizonActivity's DisplayListener and onConfigurationChanged so
+/// display_rotation() never performs per-frame JNI or Binder IPC during gyro aiming.
+#[unsafe(export_name = "Java_dev_horizon_android_HorizonActivity_nativeDisplayRotationChanged")]
+pub extern "system" fn native_display_rotation_changed(
+    _env: JNIEnv<'_>,
+    _activity: JObject<'_>,
+    rotation: i32,
+) {
+    CACHED_ROTATION.store(rotation, Ordering::Relaxed);
+    ROTATION_LISTENER_ACTIVE.store(true, Ordering::Release);
+}
+
+/// Pushed by HorizonActivity's InputDeviceListener when USB/Bluetooth devices
+/// connect, disconnect, or change so poll_gamepad_connections() skips idle JNI polls.
+#[unsafe(export_name = "Java_dev_horizon_android_HorizonActivity_nativeInputDevicesChanged")]
+pub extern "system" fn native_input_devices_changed(_env: JNIEnv<'_>, _activity: JObject<'_>) {
+    INPUT_DEVICES_DIRTY.store(true, Ordering::Release);
+    INPUT_LISTENER_ACTIVE.store(true, Ordering::Release);
 }
 
 fn with_vibrator(f: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> jni::errors::Result<()>) {
@@ -104,13 +158,28 @@ pub fn cancel_vibration() {
 }
 
 fn cancel_gamepad_vibration() {
-    let vibrator = PAD_VIBRATOR.with(|v| v.borrow_mut().take());
-    if let Some(vibrator) = vibrator {
+    if !PAD_VIBRATING.with(|v| v.replace(false)) {
+        return;
+    }
+    PAD_HAPTIC_CACHE.with(|cache| {
+        let cache = cache.borrow();
+        let Some(entry) = cache.as_ref() else {
+            return;
+        };
+        let target = match &entry.target {
+            PadHapticTarget::Manager(r) | PadHapticTarget::Legacy(r) => r,
+            PadHapticTarget::Unsupported => return,
+        };
         with_context(|env, _| {
-            env.call_method(vibrator.as_obj(), "cancel", "()V", &[])?;
+            env.call_method(target.as_obj(), "cancel", "()V", &[])?;
             Ok(())
         });
-    }
+    });
+}
+
+fn clear_gamepad_haptic_cache() {
+    cancel_gamepad_vibration();
+    PAD_HAPTIC_CACHE.with(|cache| *cache.borrow_mut() = None);
 }
 
 /// Use the vibrator advertised by the active InputDevice, never an unrelated pad.
@@ -120,80 +189,121 @@ fn vibrate_gamepad(pulse: horizon_client::gamepad::Pulse, amplitude: i32) -> boo
         return false;
     };
     with_context(|env, _| {
-        let device = env
-            .call_static_method(
-                "android/view/InputDevice",
-                "getDevice",
-                "(I)Landroid/view/InputDevice;",
-                &[JValue::Int(id)],
-            )?
-            .l()?;
-        if device.is_null() {
-            return Ok(false);
-        }
-        let sdk = env
-            .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
-            .i()?;
-        let first_probe = PAD_HAPTIC_DEVICE.with(|last| last.replace(Some(id)) != Some(id));
-        if sdk >= 31 {
-            let manager = env.call_method(
-                &device, "getVibratorManager", "()Landroid/os/VibratorManager;", &[],
-            )?.l()?;
-            let ids = jni::objects::JIntArray::from(
-                env.call_method(&manager, "getVibratorIds", "()[I", &[])?.l()?,
-            );
-            let count = env.get_array_length(&ids)?;
-            if first_probe {
-                log::info!("Android controller haptics: device {id}, {count} vibrator(s)");
+        PAD_HAPTIC_CACHE.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            let needs_probe = cache.as_ref().is_none_or(|c| c.device_id != id);
+            if needs_probe {
+                let device = env
+                    .call_static_method(
+                        "android/view/InputDevice",
+                        "getDevice",
+                        "(I)Landroid/view/InputDevice;",
+                        &[JValue::Int(id)],
+                    )?
+                    .l()?;
+                if device.is_null() {
+                    *cache = None;
+                    return Ok(false);
+                }
+                let sdk = android_sdk_int(env)?;
+                let mut target = PadHapticTarget::Unsupported;
+                if sdk >= 31 {
+                    let manager = env
+                        .call_method(
+                            &device,
+                            "getVibratorManager",
+                            "()Landroid/os/VibratorManager;",
+                            &[],
+                        )?
+                        .l()?;
+                    let ids = jni::objects::JIntArray::from(
+                        env.call_method(&manager, "getVibratorIds", "()[I", &[])?
+                            .l()?,
+                    );
+                    let count = env.get_array_length(&ids)?;
+                    log::info!("Android controller haptics: device {id}, {count} vibrator(s)");
+                    if count > 0 {
+                        target = PadHapticTarget::Manager(env.new_global_ref(&manager)?);
+                    }
+                }
+                if matches!(target, PadHapticTarget::Unsupported) {
+                    // Some vendor drivers expose only the legacy device vibrator, even
+                    // on Android versions which have VibratorManager.
+                    let vibrator = env
+                        .call_method(&device, "getVibrator", "()Landroid/os/Vibrator;", &[])?
+                        .l()?;
+                    if env.call_method(&vibrator, "hasVibrator", "()Z", &[])?.z()? {
+                        target = PadHapticTarget::Legacy(env.new_global_ref(&vibrator)?);
+                    } else {
+                        log::warn!(
+                            "Android controller haptics: device {id} exposes no vibrator; using phone feedback"
+                        );
+                    }
+                }
+                *cache = Some(CachedPadHaptic {
+                    device_id: id,
+                    target,
+                });
             }
-            if count > 0 {
-                let effect = env.call_static_method(
-                    "android/os/VibrationEffect", "createOneShot", "(JI)Landroid/os/VibrationEffect;",
-                    &[JValue::Long(i64::from(pulse.millis.min(1000))), JValue::Int(amplitude)],
-                )?.l()?;
-                // The default vibrator addresses only one motor. Send the mono
-                // pulse through the InputDevice's manager to every advertised motor.
-                let combined = env.call_static_method(
-                    "android/os/CombinedVibration", "createParallel",
-                    "(Landroid/os/VibrationEffect;)Landroid/os/CombinedVibration;",
-                    &[JValue::Object(&effect)],
-                )?.l()?;
-                env.call_method(&manager, "vibrate", "(Landroid/os/CombinedVibration;)V",
-                    &[JValue::Object(&combined)])?;
-                let reference = env.new_global_ref(&manager)?;
-                PAD_VIBRATOR.with(|v| *v.borrow_mut() = Some(reference));
-                return Ok(true);
+            let Some(entry) = cache.as_ref() else {
+                return Ok(false);
+            };
+            match &entry.target {
+                PadHapticTarget::Unsupported => Ok(false),
+                PadHapticTarget::Manager(manager) => {
+                    let effect = env
+                        .call_static_method(
+                            "android/os/VibrationEffect",
+                            "createOneShot",
+                            "(JI)Landroid/os/VibrationEffect;",
+                            &[
+                                JValue::Long(i64::from(pulse.millis.min(1000))),
+                                JValue::Int(amplitude),
+                            ],
+                        )?
+                        .l()?;
+                    // The default vibrator addresses only one motor. Send the mono
+                    // pulse through the InputDevice's manager to every advertised motor.
+                    let combined = env
+                        .call_static_method(
+                            "android/os/CombinedVibration",
+                            "createParallel",
+                            "(Landroid/os/VibrationEffect;)Landroid/os/CombinedVibration;",
+                            &[JValue::Object(&effect)],
+                        )?
+                        .l()?;
+                    env.call_method(
+                        manager.as_obj(),
+                        "vibrate",
+                        "(Landroid/os/CombinedVibration;)V",
+                        &[JValue::Object(&combined)],
+                    )?;
+                    PAD_VIBRATING.with(|v| v.set(true));
+                    Ok(true)
+                }
+                PadHapticTarget::Legacy(vibrator) => {
+                    let effect = env
+                        .call_static_method(
+                            "android/os/VibrationEffect",
+                            "createOneShot",
+                            "(JI)Landroid/os/VibrationEffect;",
+                            &[
+                                JValue::Long(i64::from(pulse.millis.min(1000))),
+                                JValue::Int(amplitude),
+                            ],
+                        )?
+                        .l()?;
+                    env.call_method(
+                        vibrator.as_obj(),
+                        "vibrate",
+                        "(Landroid/os/VibrationEffect;)V",
+                        &[JValue::Object(&effect)],
+                    )?;
+                    PAD_VIBRATING.with(|v| v.set(true));
+                    Ok(true)
+                }
             }
-        }
-        // Some vendor drivers expose only the legacy device vibrator, even
-        // on Android versions which have VibratorManager.
-        let vibrator = env.call_method(&device, "getVibrator", "()Landroid/os/Vibrator;", &[])?.l()?;
-        if !env.call_method(&vibrator, "hasVibrator", "()Z", &[])?.z()? {
-            if first_probe {
-                log::warn!("Android controller haptics: device {id} exposes no vibrator; using phone feedback");
-            }
-            return Ok(false);
-        }
-        let effect = env
-            .call_static_method(
-                "android/os/VibrationEffect",
-                "createOneShot",
-                "(JI)Landroid/os/VibrationEffect;",
-                &[
-                    JValue::Long(i64::from(pulse.millis.min(1000))),
-                    JValue::Int(amplitude),
-                ],
-            )?
-            .l()?;
-        env.call_method(
-            &vibrator,
-            "vibrate",
-            "(Landroid/os/VibrationEffect;)V",
-            &[JValue::Object(&effect)],
-        )?;
-        let reference = env.new_global_ref(&vibrator)?;
-        PAD_VIBRATOR.with(|v| *v.borrow_mut() = Some(reference));
-        Ok(true)
+        })
     })
     .unwrap_or(false)
 }
@@ -374,30 +484,39 @@ pub fn open_url(url: &str) -> bool {
 /// Public Android power/thermal status; no device identifiers or sysfs access.
 pub fn performance_power() -> serde_json::Value {
     with_context(|env, activity| {
-        let name = JObject::from(env.new_string("power")?);
-        let power = env
-            .call_method(
-                activity,
-                "getSystemService",
-                "(Ljava/lang/String;)Ljava/lang/Object;",
-                &[JValue::Object(&name)],
-            )?
-            .l()?;
-        let sdk = env
-            .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
-            .i()?;
-        let saver = env
-            .call_method(&power, "isPowerSaveMode", "()Z", &[])?
-            .z()?;
-        let thermal = if sdk >= 29 {
-            Some(
-                env.call_method(&power, "getCurrentThermalStatus", "()I", &[])?
-                    .i()?,
-            )
-        } else {
-            None
-        };
-        Ok(serde_json::json!({"android_sdk":sdk,"power_save":saver,"thermal_status":thermal}))
+        POWER_MANAGER.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            if cache.is_none() {
+                let name = JObject::from(env.new_string("power")?);
+                let service = env
+                    .call_method(
+                        activity,
+                        "getSystemService",
+                        "(Ljava/lang/String;)Ljava/lang/Object;",
+                        &[JValue::Object(&name)],
+                    )?
+                    .l()?;
+                if !service.is_null() {
+                    *cache = Some(env.new_global_ref(service)?);
+                }
+            }
+            let Some(power) = cache.as_ref() else {
+                return Ok(serde_json::Value::Null);
+            };
+            let sdk = android_sdk_int(env)?;
+            let saver = env
+                .call_method(power.as_obj(), "isPowerSaveMode", "()Z", &[])?
+                .z()?;
+            let thermal = if sdk >= 29 {
+                Some(
+                    env.call_method(power.as_obj(), "getCurrentThermalStatus", "()I", &[])?
+                        .i()?,
+                )
+            } else {
+                None
+            };
+            Ok(serde_json::json!({"android_sdk":sdk,"power_save":saver,"thermal_status":thermal}))
+        })
     })
     .unwrap_or(serde_json::Value::Null)
 }
@@ -635,21 +754,28 @@ pub fn open_login_url(url: &str) -> Result<(), String> {
     })
 }
 
-/// Poll only at a low rate; Android sends no NativeActivity disconnect callback.
+/// Driven by HorizonActivity's InputDeviceListener (zero JNI/Binder IPC during normal play);
+/// falls back to low-rate polling only if the Java listener is unavailable.
 pub fn poll_gamepad_connections() {
-    thread_local! { static LAST: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) }; }
-    if !LAST.with(|last| {
-        if last
-            .get()
-            .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(500))
-        {
-            false
-        } else {
-            last.set(Some(std::time::Instant::now()));
-            true
+    if INPUT_LISTENER_ACTIVE.load(Ordering::Acquire) {
+        if !INPUT_DEVICES_DIRTY.swap(false, Ordering::AcqRel) {
+            return;
         }
-    }) {
-        return;
+    } else {
+        thread_local! { static LAST: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) }; }
+        if !LAST.with(|last| {
+            if last
+                .get()
+                .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(500))
+            {
+                false
+            } else {
+                last.set(Some(std::time::Instant::now()));
+                true
+            }
+        }) {
+            return;
+        }
     }
     thread_local! { static LAST_IDS: std::cell::RefCell<Option<(Vec<i32>, Vec<i32>)>> = const { std::cell::RefCell::new(None) }; }
     let ids = with_context(|env, _| {
@@ -691,7 +817,7 @@ pub fn poll_gamepad_connections() {
     if let Some((ids, controllers)) = ids {
         horizon_client::android_runtime::retain_gamepads(&ids);
         if horizon_client::android_runtime::active_gamepad_id().is_none() {
-            cancel_gamepad_vibration();
+            clear_gamepad_haptic_cache();
         }
         winit::platform::android::set_native_gamepads(&controllers);
     }
@@ -729,28 +855,63 @@ pub fn display_density() -> f32 {
     queried
 }
 
-/// Display rotation is queried only while gyro aiming is enabled.
+/// Display rotation is pushed by HorizonActivity's DisplayListener and onConfigurationChanged
+/// so gyro aiming reads an atomic with zero per-frame JNI/Binder IPC.
 pub fn display_rotation() -> i32 {
-    with_context(|env, activity| {
-        let manager = env
-            .call_method(
-                activity,
-                "getWindowManager",
-                "()Landroid/view/WindowManager;",
-                &[],
-            )?
-            .l()?;
-        let display = env
-            .call_method(
-                manager,
-                "getDefaultDisplay",
-                "()Landroid/view/Display;",
-                &[],
-            )?
-            .l()?;
+    if ROTATION_LISTENER_ACTIVE.load(Ordering::Acquire) {
+        return CACHED_ROTATION.load(Ordering::Relaxed).max(0);
+    }
+    thread_local! { static LAST_POLL: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) }; }
+    let cached = CACHED_ROTATION.load(Ordering::Relaxed);
+    if cached >= 0
+        && LAST_POLL.with(|last| {
+            last.get()
+                .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(500))
+        })
+    {
+        return cached;
+    }
+    LAST_POLL.with(|last| last.set(Some(std::time::Instant::now())));
+    let rotation = with_context(|env, activity| {
+        let sdk = android_sdk_int(env)?;
+        let display = if sdk >= 30 {
+            let d = env
+                .call_method(activity, "getDisplay", "()Landroid/view/Display;", &[])?
+                .l()?;
+            if d.is_null() {
+                let manager = env
+                    .call_method(
+                        activity,
+                        "getWindowManager",
+                        "()Landroid/view/WindowManager;",
+                        &[],
+                    )?
+                    .l()?;
+                env.call_method(manager, "getDefaultDisplay", "()Landroid/view/Display;", &[])?
+                    .l()?
+            } else {
+                d
+            }
+        } else {
+            let manager = env
+                .call_method(
+                    activity,
+                    "getWindowManager",
+                    "()Landroid/view/WindowManager;",
+                    &[],
+                )?
+                .l()?;
+            env.call_method(manager, "getDefaultDisplay", "()Landroid/view/Display;", &[])?
+                .l()?
+        };
+        if display.is_null() {
+            return Ok(0);
+        }
         env.call_method(display, "getRotation", "()I", &[])?.i()
     })
-    .unwrap_or(0)
+    .unwrap_or(0);
+    CACHED_ROTATION.store(rotation, Ordering::Relaxed);
+    rotation
 }
 
 /// Requests the highest supported hardware Display.Mode (90Hz / 120Hz / 144Hz / 165Hz) on the Activity window.

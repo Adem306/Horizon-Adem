@@ -6,7 +6,15 @@ public final class HorizonActivity extends android.app.NativeActivity {
     private static final String RELEASE_SIGNER =
             "b83e95a3ff2ff82509300f132506d61b1ca3572a61e80b8588f8be815f7b9b05";
     private boolean loaded;
+    private boolean firstFrameShown;
     private java.io.File nativeLibrary;
+    private volatile int preferredRefreshHz = 0;
+    private volatile float targetRefreshRate = 0.0f;
+    private android.view.SurfaceHolder surfaceHolder;
+    private android.hardware.display.DisplayManager displayManager;
+    private android.hardware.display.DisplayManager.DisplayListener displayListener;
+    private android.hardware.input.InputManager inputManager;
+    private android.hardware.input.InputManager.InputDeviceListener inputDeviceListener;
 
     private static volatile boolean sCancelFolderCopy = false;
     private static volatile int sCopyFilesDone = 0;
@@ -14,6 +22,8 @@ public final class HorizonActivity extends android.app.NativeActivity {
     private static volatile String sCopyCurrentFile = "";
 
     private native void nativeDocumentResult(int request, int result, String uri);
+    private native void nativeDisplayRotationChanged(int rotation);
+    private native void nativeInputDevicesChanged();
 
     public static void cancelFolderCopy() {
         sCancelFolderCopy = true;
@@ -26,7 +36,16 @@ public final class HorizonActivity extends android.app.NativeActivity {
     @Override protected void onCreate(android.os.Bundle savedInstanceState) {
         loadGame();
         super.onCreate(savedInstanceState);
-        applyHighRefreshRate(this, 0);
+        android.view.Window window = getWindow();
+        if (window != null) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        applyPerformanceMode(true);
+        applyGameState(true);
+        registerPlatformListeners();
+        pushDisplayRotation();
+        notifyInputDevicesChanged();
+        applyHighRefreshRate(this, preferredRefreshHz);
     }
 
     private void loadGame() {
@@ -91,6 +110,8 @@ public final class HorizonActivity extends android.app.NativeActivity {
     }
 
     public void firstFrame() {
+        firstFrameShown = true;
+        applyGameState(false);
         NativeMods.started(this);
         askModPermissions();
     }
@@ -155,24 +176,196 @@ public final class HorizonActivity extends android.app.NativeActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        applyHighRefreshRate(this, 0);
+        applyPerformanceMode(true);
+        applyGameState(!firstFrameShown);
+        pushDisplayRotation();
+        notifyInputDevicesChanged();
+        applyHighRefreshRate(this, preferredRefreshHz);
+    }
+
+    @Override protected void onPause() {
+        applyPerformanceMode(false);
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        unregisterPlatformListeners();
+        surfaceHolder = null;
+        super.onDestroy();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        pushDisplayRotation();
+    }
+
+    @Override public void surfaceCreated(android.view.SurfaceHolder holder) {
+        surfaceHolder = holder;
+        super.surfaceCreated(holder);
+        applySurfaceFrameRate(holder, targetRefreshRate);
+    }
+
+    @Override public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+        if (surfaceHolder == holder) {
+            surfaceHolder = null;
+        }
+        super.surfaceDestroyed(holder);
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            applyHighRefreshRate(this, 0);
+            applyPerformanceMode(true);
+            pushDisplayRotation();
+            applyHighRefreshRate(this, preferredRefreshHz);
         }
+    }
+
+    private android.view.Display resolveDisplay() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try {
+                android.view.Display d = getDisplay();
+                if (d != null) return d;
+            } catch (Throwable ignored) {}
+        }
+        android.view.Window window = getWindow();
+        if (window != null && window.getWindowManager() != null) {
+            return window.getWindowManager().getDefaultDisplay();
+        }
+        return null;
+    }
+
+    private void pushDisplayRotation() {
+        try {
+            android.view.Display display = resolveDisplay();
+            if (display != null) {
+                nativeDisplayRotationChanged(display.getRotation());
+            }
+        } catch (UnsatisfiedLinkError ignored) {
+        } catch (Throwable ignored) {}
+    }
+
+    private void notifyInputDevicesChanged() {
+        try {
+            nativeInputDevicesChanged();
+        } catch (UnsatisfiedLinkError ignored) {
+        } catch (Throwable ignored) {}
+    }
+
+    private void registerPlatformListeners() {
+        android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        try {
+            displayManager = (android.hardware.display.DisplayManager)
+                    getSystemService(android.content.Context.DISPLAY_SERVICE);
+            if (displayManager != null && displayListener == null) {
+                displayListener = new android.hardware.display.DisplayManager.DisplayListener() {
+                    @Override public void onDisplayAdded(int displayId) {}
+                    @Override public void onDisplayRemoved(int displayId) {}
+                    @Override public void onDisplayChanged(int displayId) {
+                        pushDisplayRotation();
+                    }
+                };
+                displayManager.registerDisplayListener(displayListener, mainHandler);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            inputManager = (android.hardware.input.InputManager)
+                    getSystemService(android.content.Context.INPUT_SERVICE);
+            if (inputManager != null && inputDeviceListener == null) {
+                inputDeviceListener = new android.hardware.input.InputManager.InputDeviceListener() {
+                    @Override public void onInputDeviceAdded(int deviceId) {
+                        notifyInputDevicesChanged();
+                    }
+                    @Override public void onInputDeviceRemoved(int deviceId) {
+                        notifyInputDevicesChanged();
+                    }
+                    @Override public void onInputDeviceChanged(int deviceId) {
+                        notifyInputDevicesChanged();
+                    }
+                };
+                inputManager.registerInputDeviceListener(inputDeviceListener, mainHandler);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void unregisterPlatformListeners() {
+        if (displayManager != null && displayListener != null) {
+            try {
+                displayManager.unregisterDisplayListener(displayListener);
+            } catch (Throwable ignored) {}
+            displayListener = null;
+        }
+        if (inputManager != null && inputDeviceListener != null) {
+            try {
+                inputManager.unregisterInputDeviceListener(inputDeviceListener);
+            } catch (Throwable ignored) {}
+            inputDeviceListener = null;
+        }
+    }
+
+    private void applyPerformanceMode(final boolean enable) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    android.view.Window window = getWindow();
+                    if (window == null) return;
+                    android.os.PowerManager pm = (android.os.PowerManager)
+                            getSystemService(android.content.Context.POWER_SERVICE);
+                    if (pm != null && pm.isSustainedPerformanceModeSupported()) {
+                        window.setSustainedPerformanceMode(enable);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private void applyGameState(final boolean isLoading) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        try {
+            android.app.GameManager gm = getSystemService(android.app.GameManager.class);
+            if (gm != null) {
+                gm.setGameState(new android.app.GameState(
+                        isLoading,
+                        android.app.GameState.MODE_GAMEPLAY_INTERRUPTIBLE));
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void applySurfaceFrameRate(android.view.SurfaceHolder holder, float targetRate) {
+        if (holder == null || targetRate <= 0.0f || android.os.Build.VERSION.SDK_INT < 30) return;
+        try {
+            android.view.Surface surface = holder.getSurface();
+            if (surface == null || !surface.isValid()) return;
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                surface.setFrameRate(
+                        targetRate,
+                        android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                        android.view.Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS);
+            } else {
+                surface.setFrameRate(
+                        targetRate,
+                        android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+        } catch (Throwable ignored) {}
     }
 
     public static void applyHighRefreshRate(final android.app.Activity activity, final int preferredHz) {
         if (activity == null) return;
+        if (activity instanceof HorizonActivity) {
+            ((HorizonActivity) activity).preferredRefreshHz = preferredHz;
+        }
         activity.runOnUiThread(new Runnable() {
             @Override public void run() {
                 try {
                     android.view.Window window = activity.getWindow();
                     if (window == null) return;
-                    android.view.Display display = window.getWindowManager().getDefaultDisplay();
+                    android.view.Display display = null;
+                    if (activity instanceof HorizonActivity) {
+                        display = ((HorizonActivity) activity).resolveDisplay();
+                    }
+                    if (display == null) {
+                        display = window.getWindowManager().getDefaultDisplay();
+                    }
                     if (display == null) return;
                     android.view.Display.Mode current = display.getMode();
                     android.view.Display.Mode[] modes = display.getSupportedModes();
@@ -191,33 +384,24 @@ public final class HorizonActivity extends android.app.NativeActivity {
                         }
                     }
                     android.view.WindowManager.LayoutParams lp = window.getAttributes();
+                    int targetModeId = lp.preferredDisplayModeId;
                     float targetRate = 0.0f;
                     if (best != null) {
-                        lp.preferredDisplayModeId = best.getModeId();
-                        lp.preferredRefreshRate = best.getRefreshRate();
+                        targetModeId = best.getModeId();
                         targetRate = best.getRefreshRate();
                     } else if (preferredHz > 0) {
-                        lp.preferredRefreshRate = (float) preferredHz;
                         targetRate = (float) preferredHz;
                     }
-                    window.setAttributes(lp);
-
-                    if (android.os.Build.VERSION.SDK_INT >= 30) {
-                        try {
-                            android.view.View decor = window.getDecorView();
-                            if (decor instanceof android.view.ViewGroup) {
-                                android.view.ViewGroup vg = (android.view.ViewGroup) decor;
-                                for (int i = 0; i < vg.getChildCount(); i++) {
-                                    android.view.View child = vg.getChildAt(i);
-                                    if (child instanceof android.view.SurfaceView) {
-                                        android.view.Surface s = ((android.view.SurfaceView) child).getHolder().getSurface();
-                                        if (s != null && s.isValid()) {
-                                            s.setFrameRate(targetRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
-                                        }
-                                    }
-                                }
-                            }
-                        } catch (Throwable ignored) {}
+                    if (lp.preferredDisplayModeId != targetModeId
+                            || Math.abs(lp.preferredRefreshRate - targetRate) > 0.01f) {
+                        lp.preferredDisplayModeId = targetModeId;
+                        lp.preferredRefreshRate = targetRate;
+                        window.setAttributes(lp);
+                    }
+                    if (activity instanceof HorizonActivity) {
+                        HorizonActivity ha = (HorizonActivity) activity;
+                        ha.targetRefreshRate = targetRate;
+                        applySurfaceFrameRate(ha.surfaceHolder, targetRate);
                     }
                 } catch (Throwable ignored) {}
             }

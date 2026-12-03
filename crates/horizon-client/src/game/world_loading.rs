@@ -322,6 +322,7 @@ enum Preload {
 }
 
 static PRELOAD: std::sync::Mutex<Preload> = std::sync::Mutex::new(Preload::Idle);
+static PRELOAD_USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Each frame of the title: read what every world opening loads and keeps
 /// for the rest of the process (the worldgen bundle, the loot tables and the
@@ -337,6 +338,9 @@ pub(super) fn preload_world_data(
     resources: &std::path::Path,
     registry: &'static horizon_world::registry::BlockRegistry,
 ) {
+    if PRELOAD_USED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut preload = PRELOAD.lock().unwrap_or_else(|e| e.into_inner());
     match &mut *preload {
         Preload::Used => {}
@@ -462,6 +466,7 @@ pub(super) fn preload_launch_world(
 
 /// A world opens: what `preload_world_data` read is the world's from now on.
 pub(super) fn world_data_used() {
+    PRELOAD_USED.store(true, std::sync::atomic::Ordering::Release);
     *PRELOAD.lock().unwrap_or_else(|e| e.into_inner()) = Preload::Used;
 }
 
@@ -645,35 +650,31 @@ pub(super) fn make_streaming(
         enabled_features,
     );
     let mut locator = None;
-    let flat = (dim == Dim::Overworld)
+    let gen_settings = (dim == Dim::Overworld)
         .then(|| horizon_client::save::world_gen_settings(world_root))
-        .flatten()
-        .and_then(|s| {
-            horizon_client::flatgen::FlatTerrain::from_settings(
-                &s,
-                pack.assets.registry,
-                res.biomes(),
-                shape,
-            )
-        });
+        .flatten();
+    let flat = gen_settings.as_ref().and_then(|s| {
+        horizon_client::flatgen::FlatTerrain::from_settings(
+            s,
+            pack.assets.registry,
+            res.biomes(),
+            shape,
+        )
+    });
     // `DebugLevelSource`: the overworld of the Debug preset.
-    let debug = (dim == Dim::Overworld)
-        .then(|| horizon_client::save::world_gen_settings(world_root))
-        .flatten()
-        .and_then(|s| {
-            horizon_client::debugworld::DebugTerrain::from_settings(
-                &s,
-                pack.assets.registry,
-                res.biomes(),
-                shape,
-            )
-        });
+    let debug = gen_settings.as_ref().and_then(|s| {
+        horizon_client::debugworld::DebugTerrain::from_settings(
+            s,
+            pack.assets.registry,
+            res.biomes(),
+            shape,
+        )
+    });
     // `FlatLevelSource.createState`: a superflat world whose settings let structure sets
     // generate runs them on its flat ground.
-    let flat_structures = (dim == Dim::Overworld)
-        .then(|| horizon_client::save::world_gen_settings(world_root))
-        .flatten()
-        .and_then(|s| horizon_client::flatgen::FlatTerrain::structure_settings(&s))
+    let flat_structures = gen_settings
+        .as_ref()
+        .and_then(horizon_client::flatgen::FlatTerrain::structure_settings)
         .filter(|_| horizon_client::save::WorldGen::read(world_root).is_none_or(|w| w.structures));
     // A generator that cannot be built (a layer block the registry lacks, a level shorter
     // than the noise) leaves the world on its flat ground, as it was before.
@@ -697,9 +698,9 @@ pub(super) fn make_streaming(
         }
     });
     let worker_threads = if cfg!(target_os = "android") && !options.execution_role.is_client() {
-        (res.threads() / 2).max(2)
+        (res.threads() / 3).clamp(1, 2)
     } else if cfg!(target_os = "android") {
-        res.threads().min(4)
+        (res.threads() / 2).clamp(2, 3)
     } else {
         res.threads()
     };

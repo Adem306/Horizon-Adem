@@ -579,16 +579,27 @@ impl Chat {
         let visible = total
             .saturating_sub(self.scroll)
             .min(self.lines_per_page(focused));
-        let lines: Vec<(usize, &Line, f32)> = (0..visible)
-            .rev()
-            .map(|i| (i, &self.lines[i + self.scroll]))
-            .map(|(i, line)| (i, line, alpha_of(line)))
-            .filter(|(_, _, alpha)| *alpha > 1.0e-5)
-            .collect();
-        let mut out = vec![GuiDraw::Push(vec![
+        if visible == 0
+            || (!focused
+                && !self.lines[self.scroll..self.scroll + visible]
+                    .iter()
+                    .any(|line| time_alpha(ticks, line.added) > 1.0e-5))
+        {
+            return Vec::new();
+        }
+        let mut lines = Vec::with_capacity(visible);
+        for i in (0..visible).rev() {
+            let line = &self.lines[i + self.scroll];
+            let alpha = alpha_of(line);
+            if alpha > 1.0e-5 {
+                lines.push((i, line, alpha));
+            }
+        }
+        let mut out = Vec::with_capacity(lines.len() * 2 + 5);
+        out.push(GuiDraw::Push(vec![
             PoseOp::Scale(scale, scale),
             PoseOp::Translate(4.0, 0.0),
-        ])];
+        ]));
         for &(i, _, alpha) in &lines {
             let bottom = chat_bottom - i as i32 * entry_height;
             out.push(hud_layout::fill(
@@ -634,7 +645,7 @@ impl Chat {
                 let color = if self.new_since_scroll {
                     0xCC3333
                 } else {
-                    0x3333AA
+                    0x34D399
                 };
                 let x = max_width + 4;
                 out.push(hud_layout::fill(
@@ -659,8 +670,12 @@ impl Chat {
     /// Draws [`Chat::layout`] into the HUD batch, and with the chat screen
     /// open the restricted prompt above the lines.
     pub fn draw(&self, batch: &mut HudBatch, atlas: &HudAtlas, ticks: u64, focused: bool) {
-        let draws = self.layout(batch.height as i32, ticks, focused);
-        hud_layout::paint(batch, atlas, &draws);
+        if !self.lines.is_empty() {
+            let draws = self.layout(batch.height as i32, ticks, focused);
+            if !draws.is_empty() {
+                hud_layout::paint(batch, atlas, &draws);
+            }
+        }
         if focused && self.abilities.any_restriction() {
             let prompt = self.restricted_prompt(&atlas.font, batch.height as i32);
             hud_layout::paint(batch, atlas, &prompt);
@@ -1732,7 +1747,7 @@ impl ChatScreen {
         background: i32,
     ) -> Vec<Draw> {
         let (w, h) = (self.width, self.height);
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(16);
         if self.layout.anchor_to_bottom {
             d::fill(&mut out, 2, h - 14, w - 2, h - 2, background);
         }

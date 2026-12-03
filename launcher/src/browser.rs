@@ -28,7 +28,7 @@ pub mod lock;
 #[path = "browser/modrinth.rs"]
 pub mod modrinth;
 
-pub use lock::{lock_home, try_lock_home, HomeLockGuard};
+pub use lock::lock_home;
 
 use serde::{Deserialize, Serialize};
 

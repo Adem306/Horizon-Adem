@@ -148,10 +148,14 @@ impl Launcher {
         let total_ram_mib =
             horizon_client::android_runtime::detect_and_configure_device_memory_mib();
         if total_ram_mib > 0 {
+            let mesh_mib = horizon_client::android_runtime::mesh_cache_budget() >> 20;
+            let sound_mib = horizon_client::android_runtime::sound_cache_budget() >> 20;
             log::info!(
-                "Android memory class: {} MiB RAM -> recommended cache budget {} MiB",
+                "Android memory class: {} MiB RAM -> recommended cache budget {} MiB (mesh: {} MiB, sound: {} MiB)",
                 total_ram_mib,
                 horizon_client::android_runtime::recommended_cache_budget_mib(total_ram_mib),
+                mesh_mib,
+                sound_mib,
             );
         }
         horizon_client::android_runtime::graphics_startup::configure(home.clone());
@@ -312,6 +316,7 @@ impl Launcher {
         if let Some(mut game) = self.game.take() {
             game.exiting(events);
             drop(game);
+            horizon_threads::release_free_memory();
         }
         crate::game::android_reset_bundled_mods();
         crate::document_store::set_game_active(false);
@@ -691,6 +696,7 @@ impl Launcher {
             self.window = None;
             self.gui = None;
             horizon_client::ui_theme::reset_atlas();
+            horizon_threads::release_free_memory();
             self.game = Some(game);
             self.game.as_mut().unwrap().resumed(events);
         } else {

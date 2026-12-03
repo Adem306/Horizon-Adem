@@ -23,7 +23,10 @@
 //! the opaque buckets come first, then all the cutout ones, so each part is
 //! one or two runs; elsewhere each bucket holds its opaque quads, then its
 //! cutout ones, so one pass over all of them draws the runs it drew before.
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::fast_hash::FxHashMap;
 
 use super::{OPAQUE_LAYER, TerrainVertex};
 
@@ -206,30 +209,50 @@ pub enum Part {
     Cutout,
 }
 
+/// Direct lookup for `[axis][positive as usize]` into [`BUCKETS`].
+/// Matches `BUCKETS`: `[+X, +Z, Other, +Y, -Z, -X, -Y]`.
+const SIDE_BUCKET: [[usize; 2]; 3] = [
+    [5, 0], // axis 0: -X => 5, +X => 0
+    [6, 3], // axis 1: -Y => 6, +Y => 3
+    [4, 1], // axis 2: -Z => 4, +Z => 1
+];
+
+#[derive(Default)]
+struct SortScratch {
+    buckets: Vec<u8>,
+    sorted: Vec<[TerrainVertex; 4]>,
+    cutouts: FxHashMap<(usize, u32), Vec<[f32; 4]>>,
+    sloped_cutouts: Vec<[glam::Vec3; 4]>,
+}
+
+thread_local! {
+    static SORT_SCRATCH: RefCell<SortScratch> = RefCell::new(SortScratch::default());
+}
+
 /// The bucket of a quad: the axis plane it lies in and the side its
 /// triangles (corners 0, 1, 2 and 0, 2, 3, as the renderer draws them) face.
+#[inline]
 fn bucket(quad: &[TerrainVertex; 4]) -> usize {
-    let p = quad.map(|v| v.pos);
+    let p0 = quad[0].pos;
+    let p1 = quad[1].pos;
+    let p2 = quad[2].pos;
+    let p3 = quad[3].pos;
     for axis in 0..3 {
-        if p.iter().any(|v| v[axis] != p[0][axis]) {
+        let c = p0[axis];
+        if p1[axis] != c || p2[axis] != c || p3[axis] != c {
             continue;
         }
         // The normal's component along `axis`, twice each triangle's area.
         let (u, w) = ((axis + 1) % 3, (axis + 2) % 3);
-        let area = |a: usize, b: usize, c: usize| {
-            (p[b][u] - p[a][u]) * (p[c][w] - p[a][w]) - (p[b][w] - p[a][w]) * (p[c][u] - p[a][u])
-        };
-        let (first, second) = (area(0, 1, 2), area(0, 2, 3));
+        let first = (p1[u] - p0[u]) * (p2[w] - p0[w]) - (p1[w] - p0[w]) * (p2[u] - p0[u]);
+        let second = (p2[u] - p0[u]) * (p3[w] - p0[w]) - (p2[w] - p0[w]) * (p3[u] - p0[u]);
         let positive = first >= 0.0 && second >= 0.0;
         let negative = first <= 0.0 && second <= 0.0;
         if positive == negative {
             // Opposite windings, or no area at all.
             return OTHER;
         }
-        return BUCKETS
-            .iter()
-            .position(|b| matches!(*b, Bucket::Side(a, s) if a == axis && s == positive))
-            .expect("every side has a bucket");
+        return SIDE_BUCKET[axis][usize::from(positive)];
     }
     OTHER
 }
@@ -238,26 +261,67 @@ fn bucket(quad: &[TerrainVertex; 4]) -> usize {
 /// cutout quads are also ordered front to back within each axis-facing
 /// bucket; stable sorting preserves the mesher's order for coplanar overlays.
 pub fn sort(solid: &mut Vec<TerrainVertex>) -> Sides {
-    if !GROUPED.load(Ordering::Relaxed) || !partition_safe(solid) {
-        return sort_legacy(solid);
+    let grouped = GROUPED.load(Ordering::Relaxed);
+    SORT_SCRATCH.with(|cell| {
+        let mut scratch = cell.borrow_mut();
+        let (has_opaque, has_cutout) = classify_quads(solid, &mut scratch.buckets);
+        if !grouped || !partition_safe_classified(solid, &mut scratch, has_opaque, has_cutout) {
+            return sort_legacy_classified(solid, &mut scratch, has_cutout);
+        }
+        sort_parts_classified(solid, true, &mut scratch, has_cutout)
+    })
+}
+
+fn classify_quads(solid: &[TerrainVertex], buckets: &mut Vec<u8>) -> (bool, bool) {
+    let (quads, rest) = solid.as_chunks::<4>();
+    debug_assert!(rest.is_empty(), "solid vertices come in quads");
+    buckets.clear();
+    buckets.reserve(quads.len());
+    let mut has_opaque = false;
+    let mut has_cutout = false;
+    for q in quads {
+        buckets.push(bucket(q) as u8);
+        if q[0].layer & OPAQUE_LAYER != 0 {
+            has_opaque = true;
+        } else {
+            has_cutout = true;
+        }
     }
-    sort_parts(solid, true)
+    (has_opaque, has_cutout)
+}
+
+#[cfg(test)]
+fn partition_safe(solid: &[TerrainVertex]) -> bool {
+    SORT_SCRATCH.with(|cell| {
+        let mut scratch = cell.borrow_mut();
+        let (has_opaque, has_cutout) = classify_quads(solid, &mut scratch.buckets);
+        partition_safe_classified(solid, &mut scratch, has_opaque, has_cutout)
+    })
 }
 
 // Coplanar overlays need model order. A later opaque quad must not be moved
 // before an overlapping cutout. Nonplanar meshes and expensive proofs
 // conservatively retain their original ordering and single shader.
-fn partition_safe(solid: &[TerrainVertex]) -> bool {
-    let quads = solid.as_chunks::<4>().0;
-    let opaque = |q: &[TerrainVertex; 4]| q[0].layer & OPAQUE_LAYER != 0;
-    if quads.iter().all(opaque) || quads.iter().all(|q| !opaque(q)) {
+fn partition_safe_classified(
+    solid: &[TerrainVertex],
+    scratch: &mut SortScratch,
+    has_opaque: bool,
+    has_cutout: bool,
+) -> bool {
+    if !has_opaque || !has_cutout {
         return true;
     }
-    let mut cutouts = std::collections::BTreeMap::<(usize, u32), Vec<[f32; 4]>>::new();
-    let mut sloped_cutouts: Vec<[glam::Vec3; 4]> = Vec::new();
+    let quads = solid.as_chunks::<4>().0;
+    let opaque = |q: &[TerrainVertex; 4]| q[0].layer & OPAQUE_LAYER != 0;
+    // Clear existing bucket Vecs while retaining their heap capacity across sections.
+    for v in scratch.cutouts.values_mut() {
+        v.clear();
+    }
+    scratch.sloped_cutouts.clear();
+    let mut seen_axis_cutout = false;
     let mut comparisons = 0;
-    for q in quads {
-        let b = bucket(q);
+    for (q, &b_u8) in quads.iter().zip(&scratch.buckets) {
+        let b = usize::from(b_u8);
         let Bucket::Side(axis, _) = BUCKETS[b] else {
             let points = q.map(|v| glam::Vec3::from(v.pos));
             let normal = (points[1] - points[0]).cross(points[2] - points[0]);
@@ -266,9 +330,9 @@ fn partition_safe(solid: &[TerrainVertex]) -> bool {
                 return false;
             }
             if !opaque(q) {
-                sloped_cutouts.push(points);
-            } else {
-                for previous in &sloped_cutouts {
+                scratch.sloped_cutouts.push(points);
+            } else if !scratch.sloped_cutouts.is_empty() {
+                for previous in &scratch.sloped_cutouts {
                     comparisons += 1;
                     // A non-axis plane cannot overlap an axis plane over an area.
                     // Of two sloped quads, only coplanar overlapping bounds need
@@ -292,26 +356,40 @@ fn partition_safe(solid: &[TerrainVertex]) -> bool {
             }
             continue;
         };
-        let p = q[0].pos[axis];
-        let key = (b, if p == 0.0 { 0 } else { p.to_bits() });
-        let u = (axis + 1) % 3;
-        let v = (axis + 2) % 3;
-        let lo = |axis: usize| q.iter().map(|v| v.pos[axis]).fold(f32::INFINITY, f32::min);
-        let hi = |axis: usize| {
-            q.iter()
-                .map(|v| v.pos[axis])
-                .fold(f32::NEG_INFINITY, f32::max)
-        };
-        let rect = [lo(u), lo(v), hi(u), hi(v)];
         if !opaque(q) {
-            cutouts.entry(key).or_default().push(rect);
-        } else if let Some(previous) = cutouts.get(&key) {
-            for a in previous {
-                comparisons += 1;
-                if comparisons > 32768
-                    || (a[0] < rect[2] && rect[0] < a[2] && a[1] < rect[3] && rect[1] < a[3])
-                {
-                    return false;
+            let p = q[0].pos[axis];
+            let key = (b, if p == 0.0 { 0 } else { p.to_bits() });
+            let u = (axis + 1) % 3;
+            let v = (axis + 2) % 3;
+            let rect = [
+                q[0].pos[u].min(q[1].pos[u]).min(q[2].pos[u]).min(q[3].pos[u]),
+                q[0].pos[v].min(q[1].pos[v]).min(q[2].pos[v]).min(q[3].pos[v]),
+                q[0].pos[u].max(q[1].pos[u]).max(q[2].pos[u]).max(q[3].pos[u]),
+                q[0].pos[v].max(q[1].pos[v]).max(q[2].pos[v]).max(q[3].pos[v]),
+            ];
+            scratch.cutouts.entry(key).or_default().push(rect);
+            seen_axis_cutout = true;
+        } else if seen_axis_cutout {
+            let p = q[0].pos[axis];
+            let key = (b, if p == 0.0 { 0 } else { p.to_bits() });
+            if let Some(previous) = scratch.cutouts.get(&key)
+                && !previous.is_empty()
+            {
+                let u = (axis + 1) % 3;
+                let v = (axis + 2) % 3;
+                let rect = [
+                    q[0].pos[u].min(q[1].pos[u]).min(q[2].pos[u]).min(q[3].pos[u]),
+                    q[0].pos[v].min(q[1].pos[v]).min(q[2].pos[v]).min(q[3].pos[v]),
+                    q[0].pos[u].max(q[1].pos[u]).max(q[2].pos[u]).max(q[3].pos[u]),
+                    q[0].pos[v].max(q[1].pos[v]).max(q[2].pos[v]).max(q[3].pos[v]),
+                ];
+                for a in previous {
+                    comparisons += 1;
+                    if comparisons > 32768
+                        || (a[0] < rect[2] && rect[0] < a[2] && a[1] < rect[3] && rect[1] < a[3])
+                    {
+                        return false;
+                    }
                 }
             }
         }
@@ -319,27 +397,37 @@ fn partition_safe(solid: &[TerrainVertex]) -> bool {
     true
 }
 
-/// `sort`, with all the opaque parts first when `grouped`.
+#[cfg(test)]
 fn sort_parts(solid: &mut Vec<TerrainVertex>, grouped: bool) -> Sides {
+    SORT_SCRATCH.with(|cell| {
+        let mut scratch = cell.borrow_mut();
+        let (_, has_cutout) = classify_quads(solid, &mut scratch.buckets);
+        sort_parts_classified(solid, grouped, &mut scratch, has_cutout)
+    })
+}
+
+/// `sort`, with all the opaque parts first when `grouped`.
+fn sort_parts_classified(
+    solid: &mut Vec<TerrainVertex>,
+    grouped: bool,
+    scratch: &mut SortScratch,
+    has_cutout: bool,
+) -> Sides {
     let (quads, rest) = solid.as_chunks::<4>();
     debug_assert!(rest.is_empty(), "solid vertices come in quads");
     let cutout = |q: &[TerrainVertex; 4]| q[0].layer & OPAQUE_LAYER == 0;
     // Each quad's part, by its place in mesh order (`slot`).
-    let position = |b: usize, cutout: bool| match grouped {
-        true => b + 7 * usize::from(cutout),
-        false => b * 2 + usize::from(cutout),
+    let position = |b: usize, is_cutout: bool| match grouped {
+        true => b + 7 * usize::from(is_cutout),
+        false => b * 2 + usize::from(is_cutout),
     };
-    let slots: Vec<u8> = quads
-        .iter()
-        .map(|q| position(bucket(q), cutout(q)) as u8)
-        .collect();
-    let has_cutout = quads.iter().any(cutout);
     let mut counts = [0u32; 7];
     let mut slot_counts = [0u32; 14];
     let mut planes = [0f32; 7];
-    for (quad, &part) in quads.iter().zip(&slots) {
-        slot_counts[usize::from(part)] += 1;
-        let b = slot(grouped, usize::from(part)).0;
+    for (quad, &b_u8) in quads.iter().zip(&scratch.buckets) {
+        let b = usize::from(b_u8);
+        let part = position(b, cutout(quad));
+        slot_counts[part] += 1;
         if let Bucket::Side(axis, positive) = BUCKETS[b] {
             let p = quad[0].pos[axis];
             planes[b] = match (counts[b], positive) {
@@ -356,20 +444,25 @@ fn sort_parts(solid: &mut Vec<TerrainVertex>, grouped: bool) -> Sides {
         total += count;
         *end = total;
     }
-    if has_cutout || counts.iter().filter(|&&c| c > 0).count() > 1 {
+    if !quads.is_empty() && (has_cutout || counts.iter().filter(|&&c| c > 0).count() > 1) {
         let mut next: [u32; 14] = std::array::from_fn(|s| slot_ends[s] - slot_counts[s]);
-        let mut sorted = vec![quads[0]; quads.len()];
-        for (quad, &part) in quads.iter().zip(&slots) {
-            let at = &mut next[usize::from(part)];
-            sorted[*at as usize] = *quad;
+        scratch.sorted.resize(quads.len(), quads[0]);
+        for (quad, &b_u8) in quads.iter().zip(&scratch.buckets) {
+            let part = position(usize::from(b_u8), cutout(quad));
+            let at = &mut next[part];
+            scratch.sorted[*at as usize] = *quad;
             *at += 1;
         }
         if has_cutout {
             let mut start = 0;
             for (s, &end) in slot_ends.iter().enumerate() {
                 let end = end as usize;
-                let slice = &mut sorted[start..end];
-                if let Bucket::Side(axis, positive) = BUCKETS[slot(grouped, s).0] {
+                let (b, is_cutout) = slot(grouped, s);
+                let slice = &mut scratch.sorted[start..end];
+                if is_cutout
+                    && slice.len() > 1
+                    && let Bucket::Side(axis, positive) = BUCKETS[b]
+                {
                     slice.sort_by(|a, b| {
                         let a = a[0].pos[axis];
                         let b = b[0].pos[axis];
@@ -383,7 +476,8 @@ fn sort_parts(solid: &mut Vec<TerrainVertex>, grouped: bool) -> Sides {
                 start = end;
             }
         }
-        *solid = sorted.into_flattened();
+        // Copy back in-place so `solid` keeps its `MeshPool`-recycled heap capacity.
+        solid.as_chunks_mut::<4>().0.copy_from_slice(&scratch.sorted);
     }
     Sides {
         ends: slot_ends,
@@ -393,15 +487,26 @@ fn sort_parts(solid: &mut Vec<TerrainVertex>, grouped: bool) -> Sides {
     }
 }
 
+#[cfg(test)]
 fn sort_legacy(solid: &mut Vec<TerrainVertex>) -> Sides {
+    SORT_SCRATCH.with(|cell| {
+        let mut scratch = cell.borrow_mut();
+        let (_, has_cutout) = classify_quads(solid, &mut scratch.buckets);
+        sort_legacy_classified(solid, &mut scratch, has_cutout)
+    })
+}
+
+fn sort_legacy_classified(
+    solid: &mut Vec<TerrainVertex>,
+    scratch: &mut SortScratch,
+    has_cutout: bool,
+) -> Sides {
     let (quads, rest) = solid.as_chunks::<4>();
     debug_assert!(rest.is_empty(), "solid vertices come in quads");
-    let buckets: Vec<u8> = quads.iter().map(|q| bucket(q) as u8).collect();
-    let has_cutout = quads.iter().any(|q| q[0].layer & OPAQUE_LAYER == 0);
     let mut counts = [0u32; 7];
     let mut planes = [0f32; 7];
-    for (quad, &b) in quads.iter().zip(&buckets) {
-        let b = usize::from(b);
+    for (quad, &b_u8) in quads.iter().zip(&scratch.buckets) {
+        let b = usize::from(b_u8);
         if let Bucket::Side(axis, positive) = BUCKETS[b] {
             let p = quad[0].pos[axis];
             planes[b] = match (counts[b], positive) {
@@ -418,20 +523,22 @@ fn sort_legacy(solid: &mut Vec<TerrainVertex>) -> Sides {
         total += count;
         *end = total;
     }
-    if has_cutout || counts.iter().filter(|&&c| c > 0).count() > 1 {
+    if !quads.is_empty() && (has_cutout || counts.iter().filter(|&&c| c > 0).count() > 1) {
         let mut next: [u32; 7] = std::array::from_fn(|b| ends[b] - counts[b]);
-        let mut sorted = vec![quads[0]; quads.len()];
-        for (quad, &b) in quads.iter().zip(&buckets) {
-            let slot = &mut next[usize::from(b)];
-            sorted[*slot as usize] = *quad;
+        scratch.sorted.resize(quads.len(), quads[0]);
+        for (quad, &b_u8) in quads.iter().zip(&scratch.buckets) {
+            let slot = &mut next[usize::from(b_u8)];
+            scratch.sorted[*slot as usize] = *quad;
             *slot += 1;
         }
         if has_cutout {
             let mut start = 0;
             for (i, bucket) in BUCKETS.iter().enumerate() {
                 let end = ends[i] as usize;
-                let slice = &mut sorted[start..end];
-                if let Bucket::Side(axis, positive) = *bucket {
+                let slice = &mut scratch.sorted[start..end];
+                if slice.len() > 1
+                    && let Bucket::Side(axis, positive) = *bucket
+                {
                     slice.sort_by(|a, b| {
                         let a = a[0].pos[axis];
                         let b = b[0].pos[axis];
@@ -445,7 +552,8 @@ fn sort_legacy(solid: &mut Vec<TerrainVertex>) -> Sides {
                 start = end;
             }
         }
-        *solid = sorted.into_flattened();
+        // Copy back in-place so `solid` keeps its `MeshPool`-recycled heap capacity.
+        solid.as_chunks_mut::<4>().0.copy_from_slice(&scratch.sorted);
     }
     Sides {
         ends: std::array::from_fn(|i| ends[i / 2]),
@@ -830,5 +938,20 @@ mod tests {
             .map(|q| q[0].layer)
             .collect();
         assert_eq!(layers, [10, 20, 30]);
+    }
+
+    #[test]
+    fn sort_preserves_recycled_vec_buffer() {
+        let mut solid = Vec::with_capacity(64);
+        solid.extend(cube([3.0, 4.0, 5.0], OPAQUE_LAYER | 1));
+        solid.extend(cube([1.0, 2.0, 3.0], 2));
+        let ptr = solid.as_ptr();
+        let cap = solid.capacity();
+        let _ = sort_parts(&mut solid, true);
+        assert_eq!(solid.as_ptr(), ptr);
+        assert_eq!(solid.capacity(), cap);
+        let _ = sort_legacy(&mut solid);
+        assert_eq!(solid.as_ptr(), ptr);
+        assert_eq!(solid.capacity(), cap);
     }
 }

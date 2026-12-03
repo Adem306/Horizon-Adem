@@ -195,7 +195,13 @@ impl Game<'_> {
     ) {
         for s in &self.ominous_spawners {
             let at = glam::DVec3::from_array(s.position);
-            if at.distance_squared(camera) >= 64.0 * 64.0 {
+            if !self.entity_in_view(
+                camera,
+                at,
+                64.0,
+                at - glam::DVec3::splat(0.5),
+                at + glam::DVec3::splat(0.5),
+            ) {
                 continue;
             }
             let state = self.resolve_item(&s.item, DisplayContext::Ground, None, 0);

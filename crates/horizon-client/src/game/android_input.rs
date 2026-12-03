@@ -188,6 +188,9 @@ impl Game<'_> {
             .any(|token| token != excluding && self.android_token_matches_mouse(token, button))
     }
     pub(super) fn android_custom_events(&mut self) {
+        if !self.pad.touch.has_pending_key_events() {
+            return;
+        }
         for (name, down) in self.pad.touch.key_events() {
             self.android_custom_token_edge(&name, down);
         }
@@ -208,9 +211,13 @@ impl Game<'_> {
                 let prev = self.pad.late_custom_releases.remove(i);
                 self.android_dispatch_custom_token(&prev, false);
             }
-            self.pad
-                .custom_pressed_at
-                .insert(token.to_owned(), self.ticks);
+            if let Some(slot) = self.pad.custom_pressed_at.get_mut(token) {
+                *slot = self.ticks;
+            } else {
+                self.pad
+                    .custom_pressed_at
+                    .insert(token.to_owned(), self.ticks);
+            }
         } else if ticking && self.pad.custom_pressed_at.get(token) == Some(&self.ticks) {
             if !self.pad.late_custom_releases.iter().any(|t| t == token) {
                 self.pad.late_custom_releases.push(token.to_owned());
@@ -714,6 +721,12 @@ impl Game<'_> {
     ) -> Result<bool> {
         self.pad.touch_ui.goy_mode = self.pad.touch.settings.control_style
             == horizon_client::touch::ControlStyle::GoyControl;
+        if t.phase == TouchPhase::Moved
+            && !self.pad.touch_ui.floating_menu
+            && self.pad.touch_ui.floating_drag.is_none()
+        {
+            return Ok(false);
+        }
         if t.phase == TouchPhase::Ended
             && let Some((right, last)) = self.pad.touch_ui.release_mouse(t.id)
         {

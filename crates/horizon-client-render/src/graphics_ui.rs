@@ -1054,7 +1054,7 @@ impl GraphicsUi {
                     let blocked = item.blocked(s);
                     let live = blocked.is_none();
                     if hover && let Some(why) = blocked {
-                        tooltip = Some(atlas.font.split(&Text::literal(lang::get(why)), 170.0));
+                        tooltip = Some(atlas.font.split(&Text::literal(lang::get(why)), 200.0));
                     }
                     match item.slider(s) {
                         Some(value) => STYLE.slider_ext(
@@ -1749,12 +1749,15 @@ mod tests {
             item.label(&s).plain(),
             format!("LOD Distance: {} chunks", crate::lod::MAX_CHUNKS)
         );
-        item.set_slider(&mut s, 5.0 / 17.0);
+        let max_idx = (LOD_STEPS.len() - 1) as f32;
+        let idx_1024 = LOD_STEPS.iter().position(|&d| d == 1024).unwrap() as f32;
+        let idx_4096 = LOD_STEPS.iter().position(|&d| d == 4096).unwrap() as f32;
+        item.set_slider(&mut s, idx_1024 / max_idx);
         assert_eq!(s.horizon.lod_distance, 1024);
         assert_eq!(item.label(&s).plain(), "LOD Distance: 1024 chunks");
         // A distance between stops (from the file) sits on the next one.
         s.horizon.lod_distance = 3000;
-        assert_eq!(item.slider(&s), Some(7.0 / 17.0));
+        assert_eq!(item.slider(&s), Some(idx_4096 / max_idx));
         assert_eq!(
             Item::Vanilla(Opt::RenderDistance).label(&s).plain(),
             format!("Full Detail Distance: {near} chunks")

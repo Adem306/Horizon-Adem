@@ -282,6 +282,7 @@ impl SectionMesh {
         self.solid.clear();
         self.translucent.clear();
         self.block_entities.clear();
+        self.lights.clear();
         self.sprite_layers.clear();
         self.sides = Sides::default();
         self.visibility = ALL_VISIBLE;
@@ -814,33 +815,37 @@ impl Padded {
     }
     fn fill(&mut self, region: &[[Option<&Chunk>; 3]; 3], sy: i32, own: &mut [u32; 4096]) {
         self.blocks.resize(P * P * P, 0);
-        self.blocks.fill(0);
         self.light.resize(P * P * P, 0);
         let (blocks, light) = (&mut self.blocks, &mut self.light);
-        let base_y = region[1][1].map_or(MIN_Y, Chunk::min_y) + sy * 16;
+        let center_chunk = region[1][1];
+        let base_y = center_chunk.map_or(MIN_Y, Chunk::min_y) + sy * 16;
         // The section itself is unpacked in one pass; the border cells of the
         // neighbouring sections are read one by one.
-        own.fill(0);
-        let center = region[1][1].map(|c| &c.sections[sy as usize]);
-        if let Some(section) = center {
+        if let Some(section) = center_chunk.map(|c| &c.sections[sy as usize]) {
             section.unpack(own);
+        } else {
+            own.fill(0);
         }
         for y in -B..16 + B {
             let wy = base_y + y;
+            let in_y = (0..16).contains(&y);
+            let y_base = ((y + B) as usize) * P;
             for z in -B..16 + B {
+                let in_yz = in_y && (0..16).contains(&z);
+                let row = &region[((z + 16) >> 4) as usize];
+                let lz = z & 15;
+                let row_idx = (y_base + (z + B) as usize) * P;
                 for x in -B..16 + B {
-                    let chunk = region[((z + 16) >> 4) as usize][((x + 16) >> 4) as usize];
-                    let i = pi(x, y, z);
-                    if let Some(c) = chunk {
-                        blocks[i] =
-                            if (0..16).contains(&x) && (0..16).contains(&y) && (0..16).contains(&z)
-                            {
-                                own[(y << 8 | z << 4 | x) as usize]
-                            } else {
-                                c.get(x & 15, wy, z & 15)
-                            };
-                        light[i] = c.light(x & 15, wy, z & 15);
-                    } else if let Some(c) = region[1][1] {
+                    let i = row_idx + (x + B) as usize;
+                    if let Some(c) = row[((x + 16) >> 4) as usize] {
+                        let lx = x & 15;
+                        blocks[i] = if in_yz && (0..16).contains(&x) {
+                            own[(y << 8 | z << 4 | x) as usize]
+                        } else {
+                            c.get(lx, wy, lz)
+                        };
+                        light[i] = c.light(lx, wy, lz);
+                    } else if let Some(c) = center_chunk {
                         // A neighbour not loaded continues this chunk's edge
                         // column. As lit air, the outermost chunks' water drew
                         // a wall toward it (fluids show both sides), a light
@@ -850,6 +855,7 @@ impl Padded {
                         blocks[i] = c.get(ex, wy, ez);
                         light[i] = c.light(ex, wy, ez);
                     } else {
+                        blocks[i] = 0;
                         light[i] = 0xF0;
                     }
                 }

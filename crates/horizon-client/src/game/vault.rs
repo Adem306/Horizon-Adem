@@ -219,7 +219,7 @@ impl Game<'_> {
                 continue;
             };
             let at = glam::DVec3::new(f64::from(key.0), f64::from(key.1), f64::from(key.2));
-            if at.distance_squared(camera) >= 64.0 * 64.0 {
+            if !self.entity_in_view(camera, at, 64.0, at, at + glam::DVec3::ONE) {
                 continue;
             }
             let state = self.resolve_item(stack, DisplayContext::Ground, None, 0);

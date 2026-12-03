@@ -287,7 +287,7 @@ pub fn hotbar_with_attack_side(
     i: &HotbarInputs,
     attack_left: Option<bool>,
 ) -> Vec<GuiDraw> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(16);
     let center = w / 2;
     out.push(sprite("hud/hotbar", center - 91, h - 22, 182, 22));
     out.push(sprite(
@@ -450,7 +450,10 @@ pub fn experience(
     bar: bool,
     width: &dyn Fn(&str) -> i32,
 ) -> Vec<GuiDraw> {
-    let mut out = Vec::new();
+    if !bar && level <= 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(7);
     if bar {
         let (left, top) = (w / 2 - 91, h - 32 + 3);
         let filled = (progress * 183.0) as i32;
@@ -545,7 +548,10 @@ pub fn vehicle_max_hearts(max_health: f32) -> i32 {
 
 /// `Hud.extractVehicleHealth`.
 pub fn vehicle_health(w: i32, h: i32, hearts: i32, health: f32) -> Vec<GuiDraw> {
-    let mut out = Vec::new();
+    if hearts <= 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity((hearts as usize).saturating_mul(2));
     let current = f64::from(health).ceil() as i32;
     let x_right = w / 2 + 91;
     let mut yo = h - 39;
@@ -646,7 +652,7 @@ fn heart(
 impl HealthHud {
     /// `Hud.extractPlayerHealth` for a screen of `w` x `h` GUI pixels.
     pub fn layout(&mut self, i: &HealthInputs, w: i32, h: i32) -> Vec<GuiDraw> {
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(64);
         let tick = i64::from(i.tick);
         let current = ceil(i.health);
         let blink = self.health_blink_time > tick && (self.health_blink_time - tick) / 3 % 2 == 1;
@@ -816,12 +822,21 @@ impl HealthHud {
 /// the caller (they need the item renderer) and so are the vignette and
 /// nausea blits (their blending needs the screen-effect pipeline).
 pub fn paint(batch: &mut crate::hud::HudBatch, atlas: &crate::hud::HudAtlas, draws: &[GuiDraw]) {
-    let mut stack = vec![IDENTITY];
+    if draws.is_empty() {
+        return;
+    }
+    // Stack-allocated pose stack avoids a heap Vec allocation on every HUD overlay pass.
+    let mut stack = [IDENTITY; 8];
+    let mut depth: usize = 1;
+    let mut overflow: Vec<Pose> = Vec::new();
     // One buffer for the sprite keys, instead of a string per drawn sprite.
     let mut name = String::new();
     for d in draws {
         let start = batch.vertices.len();
-        let pose = *stack.last().unwrap_or(&IDENTITY);
+        let pose = overflow
+            .last()
+            .copied()
+            .unwrap_or_else(|| stack[depth.saturating_sub(1)]);
         match d {
             GuiDraw::Sprite {
                 sprite,
@@ -939,11 +954,18 @@ pub fn paint(batch: &mut crate::hud::HudBatch, atlas: &crate::hud::HudAtlas, dra
                 for op in ops {
                     pose_apply(&mut m, *op);
                 }
-                stack.push(m);
+                if depth < stack.len() {
+                    stack[depth] = m;
+                    depth += 1;
+                } else {
+                    overflow.push(m);
+                }
             }
             GuiDraw::Pop => {
-                if stack.len() > 1 {
-                    stack.pop();
+                if !overflow.is_empty() {
+                    overflow.pop();
+                } else if depth > 1 {
+                    depth -= 1;
                 }
             }
         }

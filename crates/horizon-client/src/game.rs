@@ -2685,6 +2685,18 @@ struct Game<'a> {
     native_builds: native_builds::NativeBuilds,
     /// Meshed sections waiting for an upload budget (Horizon settings).
     pending_uploads: Vec<((i32, i32, i32), horizon_client::mesher::SectionMesh)>,
+    /// O(1) membership index mirroring `pending_uploads` keys for occlusion and piston checks.
+    pending_upload_keys: horizon_client::fast_hash::FxHashSet<(i32, i32, i32)>,
+    /// Chunk center at which `pending_uploads` was last distance-sorted.
+    pending_uploads_sorted_center: Option<(i32, i32)>,
+    /// Memoized `(block_pos, state, translucent)` for the block outline translucency check.
+    outline_translucent_memo: std::cell::Cell<Option<([i32; 3], BlockStateId, bool)>>,
+    /// True during non-final ticks of a multi-tick catch-up burst in a single frame.
+    catchup_tick: bool,
+    /// Cached 6x6x6 biome quart neighborhood keyed by `(integral_quart, chunk_membership_rev, plains)`.
+    biome_quart_cache: Option<([i32; 3], u64, u16, Box<[u16; 216]>)>,
+    /// Cached final Gaussian biome blend weights keyed by `(camera_bits, chunk_membership_rev, plains)`.
+    biome_weights_cache: Option<([u64; 3], u64, u16, Vec<(u16, f64)>)>,
     /// This frame's view frustum, for culling entities and block entities.
     view_frustum: Option<horizon_client::gfx::Frustum>,
     entity_culler: Option<horizon_client::entity_culling::Culler>,
@@ -3082,11 +3094,17 @@ impl Game<'_> {
         }
         Some(b)
     }
-    /// A block's outline boxes in world space (`getShape` plus the random offset).
-    fn outline_boxes(&self, pos: [i32; 3]) -> Vec<[f64; 6]> {
-        let state = self.world.block(pos[0], pos[1], pos[2]);
+    /// Visit a block's outline boxes in world space without heap allocation
+    /// (`getShape` plus the random offset).
+    pub(super) fn visit_outline_boxes(
+        &self,
+        pos: [i32; 3],
+        state: BlockStateId,
+        mut visit: impl FnMut([f64; 6]),
+    ) {
         if let Some(b) = self.context_outline(pos, state) {
-            return vec![std::array::from_fn(|i| f64::from(pos[i % 3]) + b[i])];
+            visit(std::array::from_fn(|i| f64::from(pos[i % 3]) + b[i]));
+            return;
         }
         let f = self.res.facts().get(state);
         let o = if f.outline_offset {
@@ -3103,10 +3121,9 @@ impl Game<'_> {
             f64::from(pos[1]) + o[1],
             f64::from(pos[2]) + o[2],
         ];
-        f.outline
-            .iter()
-            .map(|b| std::array::from_fn(|i| base[i % 3] + b[i]))
-            .collect()
+        for b in f.outline.iter() {
+            visit(std::array::from_fn(|i| base[i % 3] + b[i]));
+        }
     }
     /// Whether a world hold should use the held item instead of mining.
     #[cfg(target_os = "android")]
@@ -3237,61 +3254,76 @@ impl Game<'_> {
         }
         let mut face = [0; 3];
         let mut t = 0.0;
+        let chunks = &self.world.chunks;
+        let air = self.world.air;
+        let facts = self.res.facts();
+        let mut last_chunk: Option<((i32, i32), Option<&horizon_client::chunk::Chunk>)> = None;
         while t <= reach {
-            let state = self.world.block(pos[0], pos[1], pos[2]);
-            let f = self.res.facts().get(state);
-            if !self.res.facts().is_air(state)
-                && (f.fluid == Fluid::None
+            let key = (pos[0] >> 4, pos[2] >> 4);
+            let chunk = match last_chunk {
+                Some((k, c)) if k == key => c,
+                _ => {
+                    let c = chunks.get(&key).map(|c| c.as_ref());
+                    last_chunk = Some((key, c));
+                    c
+                }
+            };
+            let state = chunk.map_or(air, |c| c.block(pos[0] & 15, pos[1], pos[2] & 15));
+            if !facts.is_air(state) {
+                let f = facts.get(state);
+                if (f.fluid == Fluid::None
                     || f.waterlogged
                     || &*f.name == "minecraft:kelp"
                     || f.render_shape == horizon_client::blocks::RenderShape::Model)
-                && !matches!(
-                    &*f.name,
-                    "minecraft:water" | "minecraft:lava" | "minecraft:bubble_column"
-                )
-            {
-                // The nearest entry into one of the outline's boxes (slab method).
-                let mut best: Option<(f64, [i32; 3])> = None;
-                for b in self.outline_boxes(pos) {
-                    let (mut t0, mut t1, mut axis_in, mut sign) = (0.0f64, f64::INFINITY, None, 0);
-                    let mut miss = false;
-                    for a in 0..3 {
-                        if dir[a] == 0.0 {
-                            miss |= origin[a] < b[a] || origin[a] > b[a + 3];
-                            continue;
+                    && !matches!(
+                        &*f.name,
+                        "minecraft:water" | "minecraft:lava" | "minecraft:bubble_column"
+                    )
+                {
+                    // The nearest entry into one of the outline's boxes (slab method).
+                    let mut best: Option<(f64, [i32; 3])> = None;
+                    self.visit_outline_boxes(pos, state, |b| {
+                        let (mut t0, mut t1, mut axis_in, mut sign) =
+                            (0.0f64, f64::INFINITY, None, 0);
+                        let mut miss = false;
+                        for a in 0..3 {
+                            if dir[a] == 0.0 {
+                                miss |= origin[a] < b[a] || origin[a] > b[a + 3];
+                                continue;
+                            }
+                            let (lo, hi) =
+                                ((b[a] - origin[a]) / dir[a], (b[a + 3] - origin[a]) / dir[a]);
+                            let (near, far) = if lo < hi { (lo, hi) } else { (hi, lo) };
+                            if near > t0 {
+                                t0 = near;
+                                axis_in = Some(a);
+                                sign = if dir[a] > 0.0 { -1 } else { 1 };
+                            }
+                            t1 = t1.min(far);
                         }
-                        let (lo, hi) =
-                            ((b[a] - origin[a]) / dir[a], (b[a + 3] - origin[a]) / dir[a]);
-                        let (near, far) = if lo < hi { (lo, hi) } else { (hi, lo) };
-                        if near > t0 {
-                            t0 = near;
-                            axis_in = Some(a);
-                            sign = if dir[a] > 0.0 { -1 } else { 1 };
+                        if miss || t0 > t1 || t0 > reach {
+                            return;
                         }
-                        t1 = t1.min(far);
-                    }
-                    if miss || t0 > t1 || t0 > reach {
-                        continue;
-                    }
-                    let mut normal = face;
-                    if let Some(a) = axis_in {
-                        normal = [0; 3];
-                        normal[a] = sign;
-                    }
-                    if best.is_none_or(|(bt, _)| t0 < bt) {
-                        best = Some((t0, normal));
-                    }
-                }
-                if let Some((t, face)) = best {
-                    return Some(Hit {
-                        pos,
-                        face,
-                        point: [
-                            origin[0] + dir[0] * t,
-                            origin[1] + dir[1] * t,
-                            origin[2] + dir[2] * t,
-                        ],
+                        let mut normal = face;
+                        if let Some(a) = axis_in {
+                            normal = [0; 3];
+                            normal[a] = sign;
+                        }
+                        if best.is_none_or(|(bt, _)| t0 < bt) {
+                            best = Some((t0, normal));
+                        }
                     });
+                    if let Some((t, face)) = best {
+                        return Some(Hit {
+                            pos,
+                            face,
+                            point: [
+                                origin[0] + dir[0] * t,
+                                origin[1] + dir[1] * t,
+                                origin[2] + dir[2] * t,
+                            ],
+                        });
+                    }
                 }
             }
             let axis = if t_max[0] < t_max[1] {
@@ -10451,15 +10483,33 @@ impl Game<'_> {
         } else {
             self.yaw
         };
+        let view_scale = self.view_scale();
         for m in &self.mobs {
             // Blaze.isOnFire: a charged blaze burns.
             let blazing = m.species() == horizon_client::mobs::Species::Blaze && m.extra.flag;
             if (m.is_on_fire() || blazing) && !m.removed {
+                let (w, h) = (m.width(), m.height());
+                let range = entity_culling::default_range(
+                    glam::DVec3::new(f64::from(w), f64::from(h), f64::from(w)),
+                    view_scale,
+                );
+                if !self.standing_entity_in_view(
+                    camera,
+                    entity_culling::at(m.previous),
+                    entity_culling::at(m.position),
+                    alpha,
+                    f64::from(w),
+                    f64::from(h),
+                    range,
+                    0.5,
+                ) {
+                    continue;
+                }
                 let at = m.previous.lerp(m.position, alpha);
                 horizon_client::fire_render::flames(
                     [at.x, at.y, at.z],
-                    m.width(),
-                    m.height(),
+                    w,
+                    h,
                     camera,
                     fire_yaw,
                     &self.gui.atlas.sprites,
@@ -10495,8 +10545,20 @@ impl Game<'_> {
                 &mut out,
             );
         }
+        let item_fire_range =
+            entity_culling::default_range(glam::DVec3::splat(0.25), view_scale);
         for item in &self.dropped {
             if item.fire_ticks > 0
+                && self.standing_entity_in_view(
+                    camera,
+                    entity_culling::at(item.previous),
+                    entity_culling::at(item.position),
+                    alpha,
+                    0.25,
+                    0.25,
+                    item_fire_range,
+                    0.5,
+                )
                 && !self
                     .res
                     .items()
@@ -10523,6 +10585,24 @@ impl Game<'_> {
             if stand.fire_ticks > 0 && !stand.marker {
                 let scale = if stand.small { 0.5 } else { 1.0 };
                 let at = stand.render_position(alpha);
+                let (sw, sh) = (0.5 * f64::from(scale), 1.975 * f64::from(scale));
+                let range = entity_culling::default_range(
+                    glam::DVec3::new(sw, sh, sw),
+                    view_scale,
+                );
+                let pos = entity_culling::at(at);
+                if !self.standing_entity_in_view(
+                    camera,
+                    pos,
+                    pos,
+                    alpha,
+                    sw,
+                    sh,
+                    range,
+                    0.5,
+                ) {
+                    continue;
+                }
                 horizon_client::fire_render::flames(
                     [at.x, at.y, at.z],
                     0.5 * scale,
@@ -10618,7 +10698,18 @@ impl Game<'_> {
             );
             // Text, block and item displays (DisplayRenderer's shadow radius).
             casters.extend(self.text_displays.values().filter_map(|d| d.shadow(a)));
+            let shadow_view = self.view_frustum;
             for (pos, radius, strength) in casters {
+                if let Some(view) = shadow_view {
+                    let rel = (pos - camera).as_vec3();
+                    let pad = radius.max(0.5);
+                    if !view.intersects(
+                        rel - glam::Vec3::new(pad, pad.max(2.0), pad),
+                        rel + glam::Vec3::new(pad, 0.5, pad),
+                    ) {
+                        continue;
+                    }
+                }
                 horizon_client::shadows::shadow(
                     &self.world,
                     self.res.facts(),
@@ -10727,14 +10818,17 @@ impl Game<'_> {
             }
         }
         // Experience orbs (ExperienceOrbRenderer): pulsing billboards from a 4x4 icon sheet.
-        self.mark_entity(out.len(), "minecraft:experience_orb");
-        if let Some(r) = self
-            .gui
-            .atlas
-            .sprites
-            .get("entity/experience/experience_orb")
-            .copied()
+        if (!self.orbs.is_empty() || !self.pickups.live.is_empty())
+            && let Some(r) = self
+                .gui
+                .atlas
+                .sprites
+                .get("entity/experience/experience_orb")
+                .copied()
         {
+            self.mark_entity(out.len(), "minecraft:experience_orb");
+            let orb_range = entity_culling::default_range(glam::DVec3::splat(0.5), view_scale);
+            let orb_range_sq = orb_range * orb_range;
             let (yaw, pitch) = (self.yaw.to_radians(), self.pitch.to_radians());
             let forward = glam::Vec3::new(
                 -yaw.sin() * pitch.cos(),
@@ -10758,6 +10852,15 @@ impl Game<'_> {
             });
             for (o, at, partial) in live.chain(taken) {
                 let p = glam::DVec3::new(at[0], at[1] + 0.1, at[2]) - camera;
+                if p.length_squared() >= orb_range_sq {
+                    continue;
+                }
+                let c = p.as_vec3();
+                if let Some(view) = &self.view_frustum
+                    && !view.intersects(c - glam::Vec3::splat(0.65), c + glam::Vec3::splat(0.65))
+                {
+                    continue;
+                }
                 let icon = o.icon();
                 let (du, dv) = ((r.u1 - r.u0) / 4.0, (r.v1 - r.v0) / 4.0);
                 let (u0, v0) = (r.u0 + (icon % 4) as f32 * du, r.v0 + (icon / 4) as f32 * dv);
@@ -10772,7 +10875,6 @@ impl Game<'_> {
                 );
                 let packed = (u32::from(light >> 4).max(10) * 16)
                     | ((u32::from(light & 15).max(10) * 16) << 8);
-                let c = p.as_vec3();
                 let s = 0.15;
                 for (k, uv) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
                     .iter()
@@ -10796,23 +10898,40 @@ impl Game<'_> {
             }
         }
         // Falling blocks use their baked model, including non-cubic shapes.
-        self.mark_entity(out.len(), "minecraft:falling_block");
-        for f in &self.falling {
-            // `FallingBlockEntity.blockPosition()`: the cell its feet are in.
-            let (x, y, z) = (
-                f.position.x.floor() as i32,
-                f.position.y.floor() as i32,
-                f.position.z.floor() as i32,
-            );
-            if !falling_block_visible(f.state, self.world.block(x, y, z)) {
-                continue;
-            }
-            let Some((_, tint)) = self.block_face_sprite(f.state) else {
-                continue;
-            };
-            let tables = &self.pack.context.tables;
-            let p = f.model_origin(alpha, |state, x, z| tables.offset(state, x, z)) - camera;
-            let o = p.as_vec3();
+        if !self.falling.is_empty() {
+            self.mark_entity(out.len(), "minecraft:falling_block");
+            let falling_range =
+                entity_culling::default_range(glam::DVec3::splat(0.98), view_scale);
+            let falling_range_sq = falling_range * falling_range;
+            for f in &self.falling {
+                let rel = glam::DVec3::new(f.position.x, f.position.y, f.position.z) - camera;
+                if rel.length_squared() >= falling_range_sq {
+                    continue;
+                }
+                if let Some(view) = &self.view_frustum {
+                    let r = rel.as_vec3();
+                    if !view.intersects(
+                        r - glam::Vec3::new(1.0, 0.5, 1.0),
+                        r + glam::Vec3::new(1.0, 1.5, 1.0),
+                    ) {
+                        continue;
+                    }
+                }
+                // `FallingBlockEntity.blockPosition()`: the cell its feet are in.
+                let (x, y, z) = (
+                    f.position.x.floor() as i32,
+                    f.position.y.floor() as i32,
+                    f.position.z.floor() as i32,
+                );
+                if !falling_block_visible(f.state, self.world.block(x, y, z)) {
+                    continue;
+                }
+                let Some((_, tint)) = self.block_face_sprite(f.state) else {
+                    continue;
+                };
+                let tables = &self.pack.context.tables;
+                let p = f.model_origin(alpha, |state, x, z| tables.offset(state, x, z)) - camera;
+                let o = p.as_vec3();
             let light = self.world.light(x, y + 1, z);
             let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
             let start = out.len();
@@ -10824,9 +10943,10 @@ impl Game<'_> {
                 false,
                 &mut out,
             );
-            let tint = horizon_client::mobs::render::abgr(tint);
-            for vertex in &mut out[start..] {
-                vertex.color = horizon_client::hud_layout::multiply(vertex.color, tint);
+                let tint = horizon_client::mobs::render::abgr(tint);
+                for vertex in &mut out[start..] {
+                    vertex.color = horizon_client::hud_layout::multiply(vertex.color, tint);
+                }
             }
         }
         self.mark_entity(out.len(), "");
@@ -10835,17 +10955,25 @@ impl Game<'_> {
         self.transient_block_geometry(camera, &mut out);
         self.mark_entity(out.len(), "minecraft:tnt");
         self.tnt_geometry(camera, alpha, &mut out);
-        self.mark_entity(out.len(), "minecraft:painting");
-        self.painting_geometry(camera, &mut out);
+        if !self.paintings.is_empty() {
+            self.mark_entity(out.len(), "minecraft:painting");
+            self.painting_geometry(camera, &mut out);
+        }
         self.mark_entity(out.len(), "minecraft:item_frame");
         self.frame_geometry(camera, &mut out);
-        self.mark_entity(out.len(), "minecraft:armor_stand");
-        self.armor_stand_geometry(camera, alpha, &mut out);
+        if !self.armor_stands.is_empty() {
+            self.mark_entity(out.len(), "minecraft:armor_stand");
+            self.armor_stand_geometry(camera, alpha, &mut out);
+        }
         self.cushion_geometry(camera, &mut out);
-        self.mark_entity(out.len(), "minecraft:oak_boat");
-        self.boat_geometry(camera, alpha, &mut out);
-        self.mark_entity(out.len(), "minecraft:minecart");
-        self.cart_geometry(camera, alpha, &mut out);
+        if !self.boats.is_empty() {
+            self.mark_entity(out.len(), "minecraft:oak_boat");
+            self.boat_geometry(camera, alpha, &mut out);
+        }
+        if !self.carts.is_empty() {
+            self.mark_entity(out.len(), "minecraft:minecart");
+            self.cart_geometry(camera, alpha, &mut out);
+        }
         // Beams: `gbuffers_beaconbeam`, not a block entity's program (5.4 has no stage for them).
         self.mark_stage(out.len(), "NONE");
         self.beacon_geometry(camera, alpha, &mut out);
@@ -10853,20 +10981,25 @@ impl Game<'_> {
         self.fishing_geometry(camera, alpha, &mut out);
         self.mark_entity(out.len(), "minecraft:leash_knot");
         self.leash_geometry(camera, alpha, &mut out);
-        self.mark_entity(out.len(), "minecraft:trident");
-        self.trident_geometry(camera, alpha, &mut out);
-        self.mark_entity(out.len(), "minecraft:firework_rocket");
-        self.rocket_geometry(camera, alpha, &mut out);
+        if !self.tridents.is_empty() {
+            self.mark_entity(out.len(), "minecraft:trident");
+            self.trident_geometry(camera, alpha, &mut out);
+        }
+        if !self.rockets.is_empty() {
+            self.mark_entity(out.len(), "minecraft:firework_rocket");
+            self.rocket_geometry(camera, alpha, &mut out);
+        }
         self.mark_entity(out.len(), "minecraft:splash_potion");
         self.thrown_potion_geometry(camera, alpha, &mut out);
         // Particles (ParticleEngine.extract): camera-facing quads.
         self.mark_stage(out.len(), "PARTICLES");
         let world = &self.world;
-        self.particles.render(
+        self.particles.render_frustum(
             camera,
             self.yaw,
             self.pitch,
             alpha as f32,
+            self.view_frustum.as_ref(),
             &|b| world.light(b[0], b[1], b[2]),
             &mut out,
         );
@@ -10998,13 +11131,21 @@ impl Game<'_> {
         let (eye, dir) = self.aim()?;
         let reach: f64 = self.entity_reach;
         let mut best: Option<(usize, f64)> = None;
+        let broad = reach + 4.0;
+        let remote_cam = self.remote_camera_id();
         for (i, m) in self.mobs.iter().enumerate() {
             // ProjectileUtil.getEntityHitResult: the mob the player rides
             // shares its root vehicle and is never the hit, nor is the
             // camera entity the pick starts from. EntitySelector.CAN_BE_PICKED
             // is isPickable — `!isRemoved`, not alive: a health-0 fake player
             // still answers a click.
-            if m.removed || Some(m.id) == self.riding || Some(m.id) == self.remote_camera_id() {
+            if m.removed || Some(m.id) == self.riding || Some(m.id) == remote_cam {
+                continue;
+            }
+            if (m.position.x - eye[0]).abs() > broad
+                || (m.position.z - eye[2]).abs() > broad
+                || (m.position.y - eye[1]).abs() > broad
+            {
                 continue;
             }
             if let Some(t) = ray_box(eye, dir, reach, m.bounds())
@@ -11837,7 +11978,7 @@ impl Game<'_> {
         self.screen = Screen::Playing;
         self.title = None;
         self.clear_lod();
-        self.pending_uploads.clear();
+        self.clear_pending_uploads();
         if let Some(r) = self.renderer.as_mut() {
             r.clear_sections(self.world.layout());
         }
@@ -11941,7 +12082,7 @@ impl Game<'_> {
         self.orbs.clear();
         self.mining = None;
         self.clear_lod();
-        self.pending_uploads.clear();
+        self.clear_pending_uploads();
         if let Some(r) = self.renderer.as_mut() {
             r.clear_sections(self.world.layout());
         }
@@ -12167,7 +12308,7 @@ impl Game<'_> {
         self.clear_entities();
         self.screen = Screen::Playing;
         self.clear_lod();
-        self.pending_uploads.clear();
+        self.clear_pending_uploads();
         if let Some(r) = self.renderer.as_mut() {
             r.clear_sections(self.world.layout());
         }
@@ -13706,20 +13847,61 @@ impl Game<'_> {
         let eye = camera.to_array();
         let mut rain = Vec::with_capacity(side * side * 4);
         let mut snow_vertices = Vec::new();
+        let chunks = &self.world.chunks;
+        let properties = &self.pack.assets.properties;
+        let biomes = self.res.biomes();
+        let view = self.view_frustum;
+        let col_y0 = cy.saturating_sub(radius);
+        let col_y1 = cy.saturating_add(radius);
+        let rel_y0 = (f64::from(col_y0) - eye[1]) as f32;
+        let rel_y1 = (f64::from(col_y1) - eye[1]) as f32;
+        let mut last_chunk: Option<((i32, i32), Option<&horizon_client::chunk::Chunk>)> = None;
         // Saturation keeps extreme camera coordinates from overflowing the loop.
         for z in cz.saturating_sub(radius)..=cz.saturating_add(radius) {
+            let rel_z0 = (f64::from(z) - eye[2]) as f32;
+            let rel_z1 = rel_z0 + 1.0;
+            let chunk_z = z >> 4;
             for x in cx.saturating_sub(radius)..=cx.saturating_add(radius) {
-                let top = self.rain_height(x, z);
-                let y0 = cy.saturating_sub(radius).max(top);
-                let y1 = cy.saturating_add(radius).max(top);
+                if let Some(view) = view {
+                    let rel_x0 = (f64::from(x) - eye[0]) as f32;
+                    if !view.intersects(
+                        glam::Vec3::new(rel_x0, rel_y0, rel_z0),
+                        glam::Vec3::new(rel_x0 + 1.0, rel_y1, rel_z1),
+                    ) {
+                        continue;
+                    }
+                }
+                let key = (x >> 4, chunk_z);
+                let chunk = match last_chunk {
+                    Some((k, c)) if k == key => c,
+                    _ => {
+                        let c = chunks.get(&key).map(|c| c.as_ref());
+                        last_chunk = Some((key, c));
+                        c
+                    }
+                };
+                let Some(chunk) = chunk else {
+                    continue;
+                };
+                let (lx, lz) = (x & 15, z & 15);
+                let top = chunk.motion_blocking(lx, lz, |s| {
+                    horizon_world::heightmap::HeightmapType::MotionBlocking.is_opaque(
+                        horizon_world::worldgen::terrain::TerrainBlockStates::heightmap_state(
+                            properties,
+                            BlockStateId(s),
+                        ),
+                    )
+                });
+                let y0 = col_y0.max(top);
+                let y1 = col_y1.max(top);
                 if y1 == y0 {
                     continue;
                 }
-                let Some(snow) = self.precipitation(x, cy, z) else {
+                let Some(snow) = biomes.get(chunk.biome(x, cy, z)).snows_at(x, cy, z) else {
                     continue;
                 };
                 let parameters = self.weather_parameters.get(x, z);
-                let light = self.world.light(x, top.max(cy), z);
+                let light = chunk.light(lx, top.max(cy), lz);
                 let coords = i32::from(light & 15) << 4 | i32::from(light >> 4) << 20;
                 // Only light brightening is needed here; UV phases stay zero.
                 let lc = if snow {
@@ -14921,28 +15103,67 @@ impl Game<'_> {
             .get(&(block[0] >> 4, block[2] >> 4))
             .map(|c| c.biome(block[0], block[1], block[2]))
             .unwrap_or(0);
-        let environment = self.dim_environment();
         // EnvironmentAttributeProbe: the spatially interpolated biome colours,
         // Gaussian-weighted over the noise biomes around the camera (plains
         // where no chunk is loaded, as ClientLevel.getUncachedNoiseBiome).
-        let biomes = world_biomes!(self);
-        let weights = {
-            let chunks = &self.world.chunks;
-            let plains = biomes.id("minecraft:plains");
-            let mut last_chunk: Option<((i32, i32), Option<&horizon_client::chunk::Chunk>)> = None;
-            horizon_client::biome::gaussian_weights(camera.to_array(), |qx, qy, qz| {
-                let key = (qx >> 2, qz >> 2);
-                let chunk = match last_chunk {
-                    Some((k, c)) if k == key => c,
-                    _ => {
-                        let c = chunks.get(&key).map(|c| c.as_ref());
-                        last_chunk = Some((key, c));
-                        c
+        let cam_pos = camera.to_array();
+        let cam_bits = cam_pos.map(f64::to_bits);
+        let chunk_rev = self.world.chunks.membership_revision();
+        let plains = world_biomes!(self).id("minecraft:plains");
+        let weights: Vec<(u16, f64)> = if let Some((b, rev, p, ref cached)) =
+            self.biome_weights_cache
+            && b == cam_bits
+            && rev == chunk_rev
+            && p == plains
+        {
+            cached.clone()
+        } else {
+            let integral = cam_pos.map(|c| (c * 0.25 - 0.5).floor() as i32);
+            let refresh_grid = !matches!(
+                self.biome_quart_cache,
+                Some((iq, rev, p, _)) if iq == integral && rev == chunk_rev && p == plains
+            );
+            if refresh_grid {
+                let chunks = &self.world.chunks;
+                let mut last_chunk: Option<((i32, i32), Option<&horizon_client::chunk::Chunk>)> =
+                    None;
+                let mut grid = Box::new([plains; 216]);
+                for z in 0..6i32 {
+                    let qz = integral[2] - 2 + z;
+                    for x in 0..6i32 {
+                        let qx = integral[0] - 2 + x;
+                        let key = (qx >> 2, qz >> 2);
+                        let chunk = match last_chunk {
+                            Some((k, c)) if k == key => c,
+                            _ => {
+                                let c = chunks.get(&key).map(|c| c.as_ref());
+                                last_chunk = Some((key, c));
+                                c
+                            }
+                        };
+                        let base = ((z * 6 + x) * 6) as usize;
+                        if let Some(chunk) = chunk {
+                            for y in 0..6i32 {
+                                let qy = integral[1] - 2 + y;
+                                grid[base + y as usize] = chunk.biome(qx * 4, qy * 4, qz * 4);
+                            }
+                        }
                     }
-                };
-                chunk.map_or(plains, |c| c.biome(qx * 4, qy * 4, qz * 4))
-            })
+                }
+                self.biome_quart_cache = Some((integral, chunk_rev, plains, grid));
+            }
+            let grid = &self.biome_quart_cache.as_ref().expect("populated above").3;
+            let w = horizon_client::biome::gaussian_weights(cam_pos, |qx, qy, qz| {
+                let ix = (qx - (integral[0] - 2)) as usize;
+                let iy = (qy - (integral[1] - 2)) as usize;
+                let iz = (qz - (integral[2] - 2)) as usize;
+                grid[(iz * 6 + ix) * 6 + iy]
+            });
+            self.biome_weights_cache = Some((cam_bits, chunk_rev, plains, w.clone()));
+            w
         };
+        let environment = self.dim_environment();
+        let biomes = world_biomes!(self);
         let blend = |pick: fn(&horizon_client::biome::BiomeInfo) -> Option<u32>, base: [f32; 3]| {
             horizon_client::biome::blend_rgb(&weights, |b| {
                 pick(biomes.get(b)).map_or(base, horizon_client::biome::rgb)
@@ -15051,16 +15272,28 @@ impl Game<'_> {
                 .map(|h| {
                     let state = self.world.block(h.pos[0], h.pos[1], h.pos[2]);
                     let f = self.res.facts().get(state);
-                    outline_after_terrain = self
-                        .pack
-                        .render
-                        .model_catalog
-                        .collect(state, BlockPos::new(h.pos[0], h.pos[1], h.pos[2]))
-                        .is_ok_and(|models| {
-                            models
-                                .iter()
-                                .any(|(_, model)| model.faces.iter().any(|f| f.translucent))
-                        });
+                    outline_after_terrain = match self.outline_translucent_memo.get() {
+                        Some((pos, cached_state, translucent))
+                            if pos == h.pos && cached_state == state =>
+                        {
+                            translucent
+                        }
+                        _ => {
+                            let translucent = self
+                                .pack
+                                .render
+                                .model_catalog
+                                .collect(state, BlockPos::new(h.pos[0], h.pos[1], h.pos[2]))
+                                .is_ok_and(|models| {
+                                    models
+                                        .iter()
+                                        .any(|(_, model)| model.faces.iter().any(|f| f.translucent))
+                                });
+                            self.outline_translucent_memo
+                                .set(Some((h.pos, state, translucent)));
+                            translucent
+                        }
+                    };
                     let o = if f.outline_offset {
                         self.pack
                             .context
@@ -15328,6 +15561,13 @@ impl Game<'_> {
         let entity_spans = std::mem::take(self.entity_spans.get_mut());
         let glowing = std::mem::take(self.glowing_vertices.get_mut());
         let shadow_only = std::mem::take(self.shadow_only_vertices.get_mut());
+        let camera_forward = self.forward();
+        let camera_fog_type = horizon_client::fog::fog_type(
+            &self.world,
+            self.res.facts(),
+            [camera.x, camera.y, camera.z],
+            camera_forward,
+        );
         let frame = Frame {
             weather: &weather,
             weather_time: horizon_client::weather::Time::new(self.world.game_time, alpha as f32),
@@ -15364,12 +15604,7 @@ impl Game<'_> {
             sky_blocked: self.potions.effects.get("blindness").is_some()
                 || self.potions.effects.get("darkness").is_some()
                 || matches!(
-                    horizon_client::fog::fog_type(
-                        &self.world,
-                        self.res.facts(),
-                        [camera.x, camera.y, camera.z],
-                        self.forward(),
-                    ),
+                    camera_fog_type,
                     horizon_client::fog::FogType::Lava | horizon_client::fog::FogType::PowderSnow
                 ),
             skybox: self.dim == Dim::Overworld && self.settings.horizon.sky,
@@ -15383,8 +15618,15 @@ impl Game<'_> {
             environment_fog: (self.dim == Dim::Nether).then_some((sky.fog_start, sky.fog_end)),
             cave_culling,
             water_fog,
-            fog: Some(self.frame_fog(camera, &sky, biome, water_fog)),
-            dark_disc: self.dark_disc(camera),
+            fog: Some(self.frame_fog(
+                camera,
+                camera_forward,
+                camera_fog_type,
+                &sky,
+                biome,
+                water_fog,
+            )),
+            dark_disc: self.dark_disc(camera, camera_fog_type),
             outline,
             outline_after_terrain,
             outline_high_contrast: self.settings.file.bool("highContrastBlockOutline"),
@@ -15960,6 +16202,14 @@ impl Game<'_> {
             self.streaming.radius
         }
     }
+    pub(super) fn clear_pending_uploads(&mut self) {
+        self.pending_uploads.clear();
+        self.pending_upload_keys.clear();
+        self.pending_uploads_sorted_center = None;
+        self.outline_translucent_memo.set(None);
+        self.biome_quart_cache = None;
+        self.biome_weights_cache = None;
+    }
     fn clear_lod(&mut self) {
         self.lod = None;
         self.lod_source_attempted = false;
@@ -16089,7 +16339,12 @@ impl Game<'_> {
             let mobile_uploads =
                 cfg!(target_os = "android") && self.options.execution_role.is_client();
             let budgeted = g.chunk_updates > 0 || g.upload_budget_kib > 0 || mobile_uploads;
-            if !budgeted && self.pending_uploads.is_empty() && uploads.len() <= AUTO_UPLOADS_AT_ONCE
+            if uploads.is_empty() && self.pending_uploads.is_empty() {
+                self.pending_upload_keys.clear();
+                self.pending_uploads_sorted_center = None;
+            } else if !budgeted
+                && self.pending_uploads.is_empty()
+                && uploads.len() <= AUTO_UPLOADS_AT_ONCE
             {
                 horizon_client::spans::time("upload", || {
                     for (key, mesh) in &uploads {
@@ -16103,26 +16358,41 @@ impl Game<'_> {
                 // mesh of a waiting section replaces it, and sections of
                 // chunks no longer loaded are dropped.
                 let pending = &mut self.pending_uploads;
-                let fresh: horizon_client::fast_hash::FxHashSet<(i32, i32, i32)> =
-                    uploads.iter().map(|(k, _)| *k).collect();
+                let pending_keys = &mut self.pending_upload_keys;
                 let chunks = &self.world.chunks;
                 let loaded = |k: &(i32, i32, i32)| chunks.contains_key(&(k.0, k.2));
-                let had_fresh = !fresh.is_empty();
-                let mut spent: Vec<_> = pending
-                    .extract_if(.., |(k, _)| fresh.contains(k) || !loaded(k))
-                    .collect();
+                let had_fresh = !uploads.is_empty();
+                let mut spent: Vec<_> = if had_fresh || !unloaded.is_empty() {
+                    let fresh: horizon_client::fast_hash::FxHashSet<(i32, i32, i32)> =
+                        uploads.iter().map(|(k, _)| *k).collect();
+                    pending
+                        .extract_if(.., |(k, _)| {
+                            let drop_it = fresh.contains(k) || !loaded(k);
+                            if drop_it {
+                                pending_keys.remove(k);
+                            }
+                            drop_it
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 for upload in uploads {
                     if loaded(&upload.0) {
+                        pending_keys.insert(upload.0);
                         pending.push(upload);
                     } else {
                         spent.push(upload);
                     }
                 }
                 let centre = self.streaming.center;
-                if had_fresh || pending.len() <= 64 {
+                if !pending.is_empty()
+                    && (had_fresh || self.pending_uploads_sorted_center != Some(centre))
+                {
                     let far =
                         |k: &(i32, i32, i32)| (k.0 - centre.0).pow(2) + (k.2 - centre.1).pow(2);
                     pending.sort_unstable_by_key(|(k, _)| std::cmp::Reverse(far(k)));
+                    self.pending_uploads_sorted_center = Some(centre);
                 }
                 let frame_dt = Duration::from_secs_f32((self.frame_ticks / 20.0).max(0.0));
                 let interactive = self.screen != Screen::Playing
@@ -16153,13 +16423,19 @@ impl Game<'_> {
                             break;
                         }
                         let (key, mesh) = pending.pop().expect("checked above");
+                        pending_keys.remove(&key);
                         renderer.upload(key, &mesh);
                         uploaded = true;
                         budget.record(size);
                         spent.push((key, mesh));
                     }
                 });
-                self.streaming.free(spent);
+                if pending.is_empty() {
+                    self.pending_uploads_sorted_center = None;
+                }
+                if !spent.is_empty() {
+                    self.streaming.free(spent);
+                }
             }
             renderer.remove_columns(unloaded.iter().map(|c| (c.x, c.z)));
             if let (Some(lod), Some(player)) = (&mut self.lod, &self.player) {
@@ -18139,6 +18415,7 @@ impl Game<'_> {
                             }
                             break;
                         }
+                        self.catchup_tick = step + 1 < steps;
                         let started = Instant::now();
                         if self.title.is_none() && !self.pause {
                             let tick = Instant::now();
@@ -18162,6 +18439,7 @@ impl Game<'_> {
                             self.sprint_report(&report);
                         }
                     }
+                    self.catchup_tick = false;
                     self.extras_frame(elapsed);
                     self.mods_frame(elapsed);
                     self.poll_moved_extras();
@@ -18837,6 +19115,12 @@ impl<'a> Game<'a> {
             entity_culler: None,
             pack_shadow_casters: (false, false),
             pending_uploads: Vec::new(),
+            pending_upload_keys: Default::default(),
+            pending_uploads_sorted_center: None,
+            outline_translucent_memo: std::cell::Cell::new(None),
+            catchup_tick: false,
+            biome_quart_cache: None,
+            biome_weights_cache: None,
             frame_graph: Default::default(),
             extras: Default::default(),
             mods: Default::default(),
@@ -21563,16 +21847,36 @@ pub(crate) fn closest_space_nudge(
     let mut out = [None; 2];
     let body = p.bounds();
     let (min_y, max_y) = (body.min(Axis::Y) + 1.0e-7, body.max(Axis::Y) - 1.0e-7);
-    let suffocates_at = |x: i32, z: i32| {
-        ((min_y.floor() as i32 - 1)..=(max_y.ceil() as i32 + 1)).any(|y| {
+    let y_lo = min_y.floor() as i32 - 1;
+    let y_hi = max_y.ceil() as i32 + 1;
+    let mut last_chunk: Option<((i32, i32), Option<&horizon_client::chunk::Chunk>)> = None;
+    let mut suffocates_at = |x: i32, z: i32| {
+        let key = (x >> 4, z >> 4);
+        let chunk = match last_chunk {
+            Some((k, c)) if k == key => c,
+            _ => {
+                let c = world.chunks.get(&key).map(|c| c.as_ref());
+                last_chunk = Some((key, c));
+                c
+            }
+        };
+        let Some(chunk) = chunk else {
+            return false;
+        };
+        let (lx, lz) = (x & 15, z & 15);
+        (y_lo..=y_hi).any(|y| {
             f64::from(y) < max_y && f64::from(y + 1) > min_y && {
-                let f = facts.get(world.block(x, y, z));
+                let f = facts.get(chunk.block(lx, y, lz));
                 f.full_collision && f.solid_render
             }
         })
     };
     let side = f64::from(p.dimensions.width) * 0.35;
     let (px, pz) = (p.position.x, p.position.z);
+    // All four body corners usually lie in 1-2 identical `(bx, bz)` columns;
+    // cache column results on the stack so we never rescan the same column.
+    let mut tested: [Option<((i32, i32), bool)>; 4] = [None; 4];
+    let mut tested_len = 0usize;
     for (x, z) in [
         (px - side, pz + side),
         (px - side, pz - side),
@@ -21580,7 +21884,21 @@ pub(crate) fn closest_space_nudge(
         (px + side, pz + side),
     ] {
         let (bx, bz) = (x.floor() as i32, z.floor() as i32);
-        if !suffocates_at(bx, bz) {
+        let suffocates = if let Some((_, hit)) = tested[..tested_len]
+            .iter()
+            .flatten()
+            .find(|(col, _)| *col == (bx, bz))
+        {
+            *hit
+        } else {
+            let hit = suffocates_at(bx, bz);
+            if tested_len < tested.len() {
+                tested[tested_len] = Some(((bx, bz), hit));
+                tested_len += 1;
+            }
+            hit
+        };
+        if !suffocates {
             continue;
         }
         let (xd, zd) = (x - f64::from(bx), z - f64::from(bz));

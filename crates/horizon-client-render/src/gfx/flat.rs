@@ -95,6 +95,9 @@ pub struct Flat {
     /// Segments of `range_data` by index source: (source, first range,
     /// ranges).
     segments: Vec<(Source, u64, u64)>,
+    /// Reusable scratch for `add` block-id uploads and `prepare` compute bind groups.
+    id_scratch: Vec<u32>,
+    segment_groups: Vec<(wgpu::BindGroup, u32)>,
     empty: wgpu::Buffer,
     /// This frame's draw calls: solid ones (phase 1's, then phase 2's when
     /// culling), then translucent ones.
@@ -425,6 +428,8 @@ impl Flat {
             range_capacity: 1,
             range_data: Vec::new(),
             segments: Vec::new(),
+            id_scratch: Vec::new(),
+            segment_groups: Vec::new(),
             empty: buffer(device, "No sorted indices", 16, storage_usage),
             calls: Vec::new(),
             phase1_calls: 0,
@@ -464,12 +469,14 @@ impl Flat {
             group: None,
         });
         let first = start / GRAIN;
-        let ids = vec![id; vertices.div_ceil(GRAIN) as usize];
+        let blocks = vertices.div_ceil(GRAIN) as usize;
+        self.id_scratch.clear();
+        self.id_scratch.resize(blocks, id);
         uploads.buffer(
             encoder,
             &table.blocks,
             first * 4,
-            bytemuck::cast_slice(&ids),
+            bytemuck::cast_slice(&self.id_scratch),
         );
         id
     }
@@ -659,46 +666,44 @@ impl Flat {
             });
             self.phase2_group = Some((group, count as u32));
         }
-        let groups: Vec<(wgpu::BindGroup, u32)> = self
-            .segments
-            .iter()
-            .filter_map(|&(source, first, count)| {
-                let sorted = match source {
-                    Source::Quads => None,
-                    Source::Seen => return None,
-                    Source::Sorted(page) => Some(sorted_page(page)),
-                };
-                let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("Flatten section draws"),
-                    layout: &self.compute_layout,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: ranges_at(first, count),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: sorted.as_ref().unwrap_or(&self.empty).as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: self.indices.as_entire_binding(),
-                        },
-                    ],
-                });
-                Some((group, count as u32))
-            })
-            .collect();
+        self.segment_groups.clear();
+        for &(source, first, count) in &self.segments {
+            let sorted = match source {
+                Source::Quads => None,
+                Source::Seen => continue,
+                Source::Sorted(page) => Some(sorted_page(page)),
+            };
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Flatten section draws"),
+                layout: &self.compute_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: ranges_at(first, count),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: sorted.as_ref().unwrap_or(&self.empty).as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self.indices.as_entire_binding(),
+                    },
+                ],
+            });
+            self.segment_groups.push((group, count as u32));
+        }
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("Flatten section draws"),
             timestamp_writes: None,
         });
         pass.set_pipeline(&self.flatten);
-        for (group, count) in &groups {
+        for (group, count) in &self.segment_groups {
             pass.set_bind_group(0, group, &[]);
             pass.dispatch_workgroups((*count).min(GROUP_LIMIT), count.div_ceil(GROUP_LIMIT), 1);
         }
         drop(pass);
+        self.segment_groups.clear();
         for page in self.calls.iter().map(|c| c.page) {
             let table = self.pages[page as usize]
                 .as_mut()

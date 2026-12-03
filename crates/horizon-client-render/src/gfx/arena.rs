@@ -8,36 +8,47 @@ pub const GRAIN: u64 = 256;
 /// The largest page, in bytes.
 pub const PAGE_BYTES: u64 = 256 << 20;
 
-/// Free vertex ranges: start -> length, never adjacent.
+/// Free vertex ranges: start -> length, never adjacent, with O(1) total free count.
 #[derive(Debug, PartialEq)]
-struct FreeList(BTreeMap<u64, u64>);
+struct FreeList {
+    ranges: BTreeMap<u64, u64>,
+    total: u64,
+}
 
 impl FreeList {
     fn new(capacity: u64) -> Self {
-        Self(BTreeMap::from([(0, capacity)]))
-    }
-    /// First fit.
-    fn take(&mut self, len: u64) -> Option<u64> {
-        let (&start, &free) = self.0.iter().find(|(_, l)| **l >= len)?;
-        self.0.remove(&start);
-        if free > len {
-            self.0.insert(start + len, free - len);
+        Self {
+            ranges: BTreeMap::from([(0, capacity)]),
+            total: capacity,
         }
+    }
+    /// First fit, short-circuiting in O(1) when the page does not have `len` free vertices.
+    fn take(&mut self, len: u64) -> Option<u64> {
+        if self.total < len {
+            return None;
+        }
+        let (&start, &free) = self.ranges.iter().find(|(_, l)| **l >= len)?;
+        self.ranges.remove(&start);
+        if free > len {
+            self.ranges.insert(start + len, free - len);
+        }
+        self.total -= len;
         Some(start)
     }
     fn give(&mut self, start: u64, len: u64) {
+        self.total += len;
         let (mut start, mut len) = (start, len);
-        if let Some((&prev, &prev_len)) = self.0.range(..start).next_back()
+        if let Some((&prev, &prev_len)) = self.ranges.range(..start).next_back()
             && prev + prev_len == start
         {
-            self.0.remove(&prev);
+            self.ranges.remove(&prev);
             start = prev;
             len += prev_len;
         }
-        if let Some(next_len) = self.0.remove(&(start + len)) {
+        if let Some(next_len) = self.ranges.remove(&(start + len)) {
             len += next_len;
         }
-        self.0.insert(start, len);
+        self.ranges.insert(start, len);
     }
     /// `give` for many ranges: one merge of the sorted ranges into the list,
     /// where giving them one by one costs a few tree lookups each.
@@ -49,9 +60,10 @@ impl FreeList {
             return;
         }
         ranges.sort_unstable();
-        let mut free = std::mem::take(&mut self.0).into_iter().peekable();
+        let mut free = std::mem::take(&mut self.ranges).into_iter().peekable();
         let mut given = ranges.into_iter().peekable();
         let mut merged: Vec<(u64, u64)> = Vec::new();
+        let mut total = 0u64;
         loop {
             let next = match (free.peek(), given.peek()) {
                 (Some(a), Some(b)) if a.0 <= b.0 => free.next(),
@@ -60,13 +72,15 @@ impl FreeList {
                 (None, None) => break,
             };
             let (start, len) = next.expect("peeked");
+            total += len;
             match merged.last_mut() {
                 Some(last) if last.0 + last.1 == start => last.1 += len,
                 _ => merged.push((start, len)),
             }
         }
         // Sorted: the tree is built in one pass.
-        self.0 = merged.into_iter().collect();
+        self.ranges = merged.into_iter().collect();
+        self.total = total;
     }
 }
 
@@ -82,9 +96,9 @@ struct Page {
 }
 
 impl Page {
-    /// Vertices in the page's free ranges.
+    /// Vertices in the page's free ranges (O(1)).
     fn free_vertices(&self) -> u64 {
-        self.free.0.values().sum()
+        self.free.total
     }
 }
 
@@ -351,7 +365,10 @@ impl Arena {
     /// ranges can take. `None` when the arena is dense enough or already
     /// emptying a page.
     pub fn sparsest(&self) -> Option<u32> {
-        self.sparsest_from(COMPACT_MIN_FREE)
+        // Scale the compaction floor with `growth_limit` so mobile arenas (8-32 MiB pages)
+        // compact fragmented pages instead of waiting for desktop's 128 MiB threshold.
+        let min_free = COMPACT_MIN_FREE.min((self.growth_limit * self.stride / 2).max(4 << 20));
+        self.sparsest_from(min_free)
     }
     /// `sparsest` for an arena with at least `min_free` bytes in free ranges.
     fn sparsest_from(&self, min_free: u64) -> Option<u32> {
@@ -470,8 +487,9 @@ impl Arena {
     pub fn trim(&mut self) {
         for page in &mut self.pages {
             if let Some(p) = page
-                && p.free.0.len() == 1
-                && p.free.0.get(&0) == Some(&p.capacity)
+                && p.free.total == p.capacity
+                && p.free.ranges.len() == 1
+                && p.free.ranges.get(&0) == Some(&p.capacity)
             {
                 if let Some(removed) = page.take()
                     && !removed.host
@@ -729,6 +747,27 @@ mod tests {
             assert_eq!(alloc(&mut arena, &device, &queue, GRAIN), Some((0, 0)));
             assert_eq!(arena.bytes(), arena.stride * GRAIN);
         }
+    }
+
+    #[test]
+    fn free_list_tracks_total_in_o1_and_short_circuits_take() {
+        let mut free = FreeList::new(1024);
+        assert_eq!(free.total, 1024);
+        let a = free.take(512).unwrap();
+        assert_eq!(a, 0);
+        assert_eq!(free.total, 512);
+        // Request larger than total free returns None immediately.
+        assert_eq!(free.take(768), None);
+        assert_eq!(free.total, 512);
+        let b = free.take(512).unwrap();
+        assert_eq!(b, 512);
+        assert_eq!(free.total, 0);
+        assert_eq!(free.take(1), None);
+        free.give(a, 512);
+        assert_eq!(free.total, 512);
+        free.give(b, 512);
+        assert_eq!(free.total, 1024);
+        assert_eq!(free.ranges.len(), 1);
     }
 
     #[test]

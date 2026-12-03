@@ -63,6 +63,8 @@ struct Flags {
     /// Splitscreen players joined through memory (offline uuids): let in although the world is
     /// not open to the LAN, and the game no longer pauses while they play.
     split_players: Mutex<Vec<u128>>,
+    /// Mirrors `!split_players.is_empty()` so per-frame `set_paused` never locks.
+    has_split_players: AtomicBool,
     /// The generators of the levels the server has run, by dimension: what
     /// F3's chunk generation entry asks `ServerChunkCache.getGenerator`.
     terrain: Mutex<
@@ -71,6 +73,8 @@ struct Flags {
     /// What the server's `LevelLoadListener` reports, for the window's
     /// `LevelLoadingScreen` (`LevelLoadTracker.serverProgress/statusView`).
     load: Arc<horizon_client::level_loading::ServerLoadView>,
+    /// Mirrors `debug_at.is_some()` so per-tick `publish_server_debug` never locks when F3 is off.
+    debug_requested: AtomicBool,
     /// Where the window's debug entries want the server's lines for (its
     /// dimension and feet), and the lines of the last tick there.
     debug_at: Mutex<Option<(Dim, [i32; 3])>>,
@@ -105,9 +109,14 @@ impl Integrated {
     }
     /// Asks for the debug entries' server lines at `at`, or stops asking.
     pub(super) fn request_debug(&self, at: Option<(Dim, [i32; 3])>) {
+        let active = at.is_some();
+        if !active && !self.flags.debug_requested.load(Ordering::Relaxed) {
+            return;
+        }
         if let Ok(mut want) = self.flags.debug_at.lock() {
             *want = at;
         }
+        self.flags.debug_requested.store(active, Ordering::Release);
     }
     /// The debug entries' server lines of the last tick.
     pub(super) fn debug(&self) -> super::debug_lines::ServerDebug {
@@ -123,18 +132,20 @@ impl Integrated {
     }
     /// `IntegratedServer.tickServer` skips the world while the game is paused.
     pub fn set_paused(&self, paused: bool) {
-        let split = !self.flags.split_players.lock().unwrap().is_empty();
+        let split = self.flags.has_split_players.load(Ordering::Relaxed);
         self.flags.paused.store(paused && !split, Ordering::Relaxed);
     }
     /// Splitscreen: `name` left; the game pauses again once every such player has. The owner's
     /// permissions it was given go with it (a LAN player could otherwise join under that name).
     pub fn leave_split(&self, name: &str) {
         let uuid = horizon_protocol::crypto::offline_uuid(name);
-        self.flags
-            .split_players
-            .lock()
-            .unwrap()
-            .retain(|&u| u != uuid);
+        {
+            let mut players = self.flags.split_players.lock().unwrap();
+            players.retain(|&u| u != uuid);
+            self.flags
+                .has_split_players
+                .store(!players.is_empty(), Ordering::Release);
+        }
         self.call(move |g| {
             if let Some(host) = g.lan.as_mut() {
                 host.hub.ops.remove(&uuid);
@@ -145,7 +156,11 @@ impl Integrated {
     /// the owner's permissions. `None` once the server has stopped.
     pub fn join_split(&self, name: &str) -> Option<horizon_protocol::connection::Pipe> {
         let uuid = horizon_protocol::crypto::offline_uuid(name);
-        self.flags.split_players.lock().unwrap().push(uuid);
+        {
+            let mut players = self.flags.split_players.lock().unwrap();
+            players.push(uuid);
+            self.flags.has_split_players.store(true, Ordering::Release);
+        }
         let pipe = self
             .call(move |g| {
                 let host = g.lan.as_mut()?;
@@ -470,7 +485,13 @@ impl Game<'_> {
         };
         handle.world_name = world_name;
         self.server_packs_world_pack(&folder);
-        self.connect_local(pipe, &player)?;
+        // Publish `self.integrated` before `connect_local` so the client's
+        // streaming pool sizes itself for co-running with the integrated server.
+        self.integrated = Some(handle);
+        if let Err(err) = self.connect_local(pipe, &player) {
+            self.integrated = None;
+            return Err(err);
+        }
         if let Some(r) = self.remote.as_mut() {
             // `new LevelLoadTracker(newWorld ? 500L : 0L)`.
             r.level_load = horizon_client::level_loading::LevelLoadTracker::new(if new_world {
@@ -488,7 +509,6 @@ impl Game<'_> {
                 .join("icon.png"),
             last_attempt: None,
         });
-        self.integrated = Some(handle);
         Ok(())
     }
 
@@ -609,6 +629,7 @@ impl Game<'_> {
         }
         let mut next = Instant::now();
         let mut was_paused = false;
+        let mut last_terrain: Option<(&'static str, usize)> = None;
         while !flags.stop.load(Ordering::Relaxed) {
             self.run_tasks();
             if self.agent.hold_server {
@@ -640,10 +661,14 @@ impl Game<'_> {
                     self.debug_charts.smoothed_tick_ms.to_bits(),
                     Ordering::Relaxed,
                 );
-                if let (Some(terrain), Ok(mut terrains)) =
-                    (self.end.locator(), flags.terrain.lock())
-                {
-                    terrains.insert(self.dim.id(), terrain);
+                if let Some(terrain) = self.end.locator() {
+                    let key = (self.dim.id(), Arc::as_ptr(&terrain) as usize);
+                    if last_terrain != Some(key)
+                        && let Ok(mut terrains) = flags.terrain.lock()
+                    {
+                        terrains.insert(key.0, terrain);
+                        last_terrain = Some(key);
+                    }
                 }
             }
             self.apply_publish();
@@ -659,6 +684,9 @@ impl Game<'_> {
         let Some(serving) = &self.serving else {
             return;
         };
+        if !serving.flags.debug_requested.load(Ordering::Acquire) {
+            return;
+        }
         let want = serving.flags.debug_at.lock().ok().and_then(|w| *w);
         if let Some((at, feet)) = want
             && at == dim

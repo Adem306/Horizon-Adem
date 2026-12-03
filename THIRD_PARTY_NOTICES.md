@@ -14,6 +14,12 @@ Apache-2.0; both licenses are in that folder (`LICENSE.MIT`, `LICENSE.APACHE`).
 fixes to its GLSL frontend that shader packs need, each applied in the commit that needed it. It is licensed under MIT or Apache-2.0; both licenses
 are in that folder (`LICENSE.MIT`, `LICENSE.APACHE`).
 
+## Monocraft
+
+`crates/horizon-theme/fonts/Monocraft*.ttf` is [Monocraft](https://github.com/IdreesInc/Monocraft)
+v4.2.1 by Idrees Hassan, licensed under the SIL Open Font License 1.1
+(`crates/horizon-theme/fonts/OFL-Monocraft.txt`).
+
 ## Pixelify Sans
 
 `crates/horizon-theme/fonts/PixelifySans-*.ttf` is [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans)

@@ -593,22 +593,46 @@ impl TouchControls {
             self.draw_editor_toolbar(b, a);
         }
         let state = self.state();
+        let aspect = self.aspect();
+        let in_editor = self.editor.is_some();
+        let hud_scale = if in_editor {
+            1.0
+        } else {
+            self.hud_opacity_scale.clamp(0.0, 1.0)
+        };
         for control in Control::ALL {
-            if !self.visible_for_state(control, self.in_menu) {
+            if !self.visible(control) {
                 continue;
             }
             let p = self.placement(control);
-            let opacity = self.opacity(control);
+            if !in_editor && !self.inventory_mode {
+                let state_vis = if self.in_menu {
+                    (self.in_inventory
+                        && self.settings.control_style == ControlStyle::Mcpe
+                        && matches!(control, Control::Sneak | Control::Inventory))
+                        || p.visible_in_menu
+                } else {
+                    p.visible_in_game
+                };
+                if !state_vis {
+                    continue;
+                }
+            }
+            let opacity = if in_editor {
+                p.opacity.max(0.25)
+            } else {
+                (p.opacity * hud_scale).clamp(0.0, 1.0)
+            };
             if opacity <= 0.001 {
                 continue;
             }
             if (self.settings.control_style == ControlStyle::GoyControl || p.use_goy_style)
                 && control != Control::Move
             {
-                if self.goy_rendered_by_ui && self.editor.is_none() {
+                if self.goy_rendered_by_ui && !in_editor {
                     continue;
                 }
-                let [nx, ny, nw, nh] = p.rect(self.aspect());
+                let [nx, ny, nw, nh] = p.rect(aspect);
                 let rect = [nx * w, ny * h, nw * w, nh * h];
                 let held = Self::button(control).is_some_and(|bt| state.held(bt));
                 let toggled = (self.latched_controls & (1 << (control as u16))) != 0;
@@ -618,7 +642,7 @@ impl TouchControls {
             if control == Control::Move
                 && (self.settings.control_style == ControlStyle::GoyControl || p.use_goy_style)
             {
-                if self.goy_rendered_by_ui && self.editor.is_none() {
+                if self.goy_rendered_by_ui && !in_editor {
                     continue;
                 }
                 let size = p.size * h;
@@ -628,18 +652,12 @@ impl TouchControls {
                     p.center
                 };
                 let (x, y) = (center[0] * w - size / 2.0, center[1] * h - size / 2.0);
-                let hud_scale = if self.editor.is_some() {
-                    1.0
-                } else {
-                    self.hud_opacity_scale.clamp(0.0, 1.0)
-                };
                 let mut js = self.settings.joystick_style;
                 js.base_opacity *= hud_scale;
                 js.stick_opacity *= hud_scale;
                 draw_goy_joystick(b, a, [x, y, size, size], &js, state.left);
                 continue;
             }
-            let p = self.placement(control);
             let size = p.size * h;
             let (x, y) = (p.center[0] * w - size / 2.0, p.center[1] * h - size / 2.0);
             let color = rgba(255, 255, 255, (opacity * 255.0).round() as u8);
@@ -672,11 +690,11 @@ impl TouchControls {
                 };
                 if self.settings.mode == Mode::Dpad {
                     let cell = size / 3.0;
-                    for (dx, dy, name) in [
-                        (0, -1, "up"),
-                        (-1, 0, "left"),
-                        (1, 0, "right"),
-                        (0, 1, "down"),
+                    for (dx, dy, normal, pressed_name) in [
+                        (0, -1, "controls/up", "controls/up_pressed"),
+                        (-1, 0, "controls/left", "controls/left_pressed"),
+                        (1, 0, "controls/right", "controls/right_pressed"),
+                        (0, 1, "controls/down", "controls/down_pressed"),
                     ] {
                         let pressed = match (dx, dy) {
                             (0, -1) => state.left[1] > 0.2,
@@ -687,7 +705,7 @@ impl TouchControls {
                         fitted_sprite(
                             b,
                             a,
-                            &format!("controls/{name}{}", if pressed { "_pressed" } else { "" }),
+                            if pressed { pressed_name } else { normal },
                             [
                                 x + cell * (dx + 1) as f32,
                                 y + cell * (dy + 1) as f32,
@@ -699,12 +717,20 @@ impl TouchControls {
                     }
                     // Vanilla shows the diagonal keys while their adjoining arrow is held.
                     if state.left[1].abs() > 0.2 {
-                        let (dy, prefix) = if state.left[1] > 0.0 {
-                            (0, "up")
+                        let (dy, left_pair, right_pair) = if state.left[1] > 0.0 {
+                            (
+                                0,
+                                ("controls/up_left", "controls/up_left_pressed"),
+                                ("controls/up_right", "controls/up_right_pressed"),
+                            )
                         } else {
-                            (2, "down")
+                            (
+                                2,
+                                ("controls/down_left", "controls/down_left_pressed"),
+                                ("controls/down_right", "controls/down_right_pressed"),
+                            )
                         };
-                        for (dx, suffix) in [(0, "left"), (2, "right")] {
+                        for (dx, (normal, pressed_name)) in [(0, left_pair), (2, right_pair)] {
                             let pressed = if dx == 0 {
                                 state.left[0] < -0.2
                             } else {
@@ -713,10 +739,7 @@ impl TouchControls {
                             sprite(
                                 b,
                                 a,
-                                &format!(
-                                    "controls/{prefix}_{suffix}{}",
-                                    if pressed { "_pressed" } else { "" }
-                                ),
+                                if pressed { pressed_name } else { normal },
                                 [x + cell * dx as f32, y + cell * dy as f32, cell, cell],
                                 color,
                             );
@@ -739,10 +762,12 @@ impl TouchControls {
                 }
             } else {
                 let pressed = held
-                    || self
-                        .fingers
-                        .values()
-                        .any(|(_, point)| layout::contains(p.rect(self.aspect()), *point));
+                    || (!self.fingers.is_empty() && {
+                        let hit_rect = p.rect(aspect);
+                        self.fingers
+                            .values()
+                            .any(|(_, point)| layout::contains(hit_rect, *point))
+                    });
                 let themed = match control {
                     Control::Chat => Some("chat"),
                     Control::Pause => Some("pause"),
@@ -812,13 +837,7 @@ impl TouchControls {
                             color,
                         );
                     }
-                    _ => sprite(
-                        b,
-                        a,
-                        &format!("{name}{}", if held { "_pressed" } else { "" }),
-                        bounds,
-                        color,
-                    ),
+                    _ => fitted_sprite_state(b, a, name, held, bounds, color),
                 }
             }
             if let Some(e) = &self.editor
@@ -1066,73 +1085,81 @@ impl TouchControls {
         // Built-in Swipe-Through: release a swipeable control when sliding off it,
         // and activate any swipeable built-in control when a moving finger slides over it.
         if !self.in_menu {
-            let hit_ctrl = self.control_at(point);
-            if let Some(old_c) = self.builtin_swipe_ctrl.get(&id).copied()
-                && hit_ctrl != Some(old_c)
-            {
-                self.builtin_swipe_ctrl.remove(&id);
-                if let Some((role, _)) = self.fingers.get_mut(&id)
-                    && matches!(role, Role::Button(_) | Role::Shield)
-                {
-                    *role = if self.passthrough_fingers.contains(&id) {
-                        Role::Look {
-                            start: point,
-                            since: Instant::now(),
-                            dragged: true,
-                            held_use: false,
-                            committed: false,
-                        }
-                    } else {
-                        Role::Ignore
-                    };
-                }
-            }
+            let old_swipe = self.builtin_swipe_ctrl.get(&id).copied();
             let can_builtin_swipe = !self.custom_fingers.contains_key(&id)
                 && !self.custom_swipe_btn.contains_key(&id)
-                && (self.builtin_swipe_ctrl.contains_key(&id)
+                && (old_swipe.is_some()
                     || self
                         .fingers
                         .get(&id)
                         .is_none_or(|(r, _)| matches!(r, Role::Look { .. })));
-            if let Some(c) = hit_ctrl
-                && c != Control::Move
-                && self.placement(c).swipeable
-                && self.builtin_swipe_ctrl.get(&id) != Some(&c)
-                && can_builtin_swipe
-            {
-                self.builtin_swipe_ctrl.insert(id, c);
-                self.clicked = true;
-                if self.placement(c).passthrough {
-                    self.passthrough_fingers.insert(id);
-                }
-                match c {
-                    Control::Offhand => {
-                        self.custom_events
-                            .push(("action:key.swapOffhand".into(), true));
-                        self.custom_events
-                            .push(("action:key.swapOffhand".into(), false));
-                    }
-                    Control::Sprint
-                        if self.settings.sprint_toggle
-                            || self.placement(Control::Sprint).toggleable =>
+            let any_swipeable_builtin = old_swipe.is_some()
+                || (can_builtin_swipe
+                    && self.settings.layouts[self.settings.mode.index()]
+                        .iter()
+                        .enumerate()
+                        .any(|(i, pl)| i != Control::Move as usize && pl.swipeable));
+            if any_swipeable_builtin {
+                let hit_ctrl = self.control_at(point);
+                if let Some(old_c) = old_swipe
+                    && hit_ctrl != Some(old_c)
+                {
+                    self.builtin_swipe_ctrl.remove(&id);
+                    if let Some((role, _)) = self.fingers.get_mut(&id)
+                        && matches!(role, Role::Button(_) | Role::Shield)
                     {
-                        self.sprint_latched = !self.sprint_latched;
-                    }
-                    other if self.placement(other).toggleable => {
-                        self.latched_controls ^= 1 << (other as u16);
-                    }
-                    Control::Shield => {
-                        self.pending.triggers[0] = 1.0;
-                        self.fingers.insert(id, (Role::Shield, point));
-                    }
-                    other => {
-                        if let Some(button) = Self::button(other) {
-                            match button {
-                                Button::LeftTrigger => self.pending.triggers[0] = 1.0,
-                                Button::RightTrigger => self.pending.triggers[1] = 1.0,
-                                _ => self.pending.set(button, true),
+                        *role = if self.passthrough_fingers.contains(&id) {
+                            Role::Look {
+                                start: point,
+                                since: Instant::now(),
+                                dragged: true,
+                                held_use: false,
+                                committed: false,
                             }
-                            self.fingers.insert(id, (Role::Button(button), point));
+                        } else {
+                            Role::Ignore
+                        };
+                    }
+                }
+                if let Some(c) = hit_ctrl
+                    && c != Control::Move
+                    && can_builtin_swipe
+                    && self.builtin_swipe_ctrl.get(&id) != Some(&c)
+                {
+                    let cp = self.placement(c);
+                    if cp.swipeable {
+                        self.builtin_swipe_ctrl.insert(id, c);
+                        self.clicked = true;
+                        if cp.passthrough {
+                            self.passthrough_fingers.insert(id);
+                        }
+                        match c {
+                            Control::Offhand => {
+                                self.custom_events
+                                    .push(("action:key.swapOffhand".into(), true));
+                                self.custom_events
+                                    .push(("action:key.swapOffhand".into(), false));
+                            }
+                            Control::Sprint if self.settings.sprint_toggle || cp.toggleable => {
+                                self.sprint_latched = !self.sprint_latched;
+                            }
+                            other if cp.toggleable => {
+                                self.latched_controls ^= 1 << (other as u16);
+                            }
+                            Control::Shield => {
+                                self.pending.triggers[0] = 1.0;
+                                self.fingers.insert(id, (Role::Shield, point));
+                            }
+                            other => {
+                                if let Some(button) = Self::button(other) {
+                                    match button {
+                                        Button::LeftTrigger => self.pending.triggers[0] = 1.0,
+                                        Button::RightTrigger => self.pending.triggers[1] = 1.0,
+                                        _ => self.pending.set(button, true),
+                                    }
+                                    self.fingers.insert(id, (Role::Button(button), point));
+                                }
+                            }
                         }
                     }
                 }
@@ -1142,8 +1169,7 @@ impl TouchControls {
         let passthrough_at_point = self.passthrough_fingers.contains(&id);
         let attack_look =
             self.settings.attack_button_look && self.crosshair() && !self.inventory_mode;
-        let is_custom_passthrough =
-            self.custom_fingers.contains_key(&id) || self.passthrough_fingers.contains(&id);
+        let is_custom_passthrough = passthrough_at_point || self.custom_fingers.contains_key(&id);
         if let Some((role, previous)) = self.fingers.get_mut(&id) {
             let delta = if let Role::Look {
                 start,
@@ -1275,9 +1301,9 @@ impl TouchControls {
     }
     pub fn state(&self) -> PadState {
         let mut state = PadState::default();
-        if (self.settings.sprint_toggle || self.placement(Control::Sprint).toggleable)
+        if self.sprint_latched
             && self.settings.sprint_button
-            && self.sprint_latched
+            && (self.settings.sprint_toggle || self.placement(Control::Sprint).toggleable)
         {
             state.set(Button::LeftStick, true);
         }
@@ -1325,7 +1351,10 @@ impl TouchControls {
                 _ => {}
             }
         }
-        if !self.inventory_mode && !self.in_menu {
+        if !self.inventory_mode
+            && !self.in_menu
+            && (!self.custom_fingers.is_empty() || !self.latched_custom_buttons.is_empty())
+        {
             let (mut fwd, mut back, mut left, mut right) = (false, false, false, false);
             for token in self.held_custom_tokens() {
                 match token {
@@ -1533,12 +1562,37 @@ fn draw_mcpe_bevel_button(b: &mut HudBatch, a: &HudAtlas, [x, y, w, h]: [f32; 4]
     );
 }
 
+/// Zero-allocation lookup for `"gui/bedrock/{name}"` (or `"gui/bedrock/{name}_pressed"`).
+fn bedrock_sprite(a: &HudAtlas, name: &str, pressed: bool) -> Option<crate::hud::Rect> {
+    const PREFIX: &[u8] = b"gui/bedrock/";
+    const SUFFIX: &[u8] = b"_pressed";
+    let suffix_len = if pressed { SUFFIX.len() } else { 0 };
+    let total = PREFIX.len() + name.len() + suffix_len;
+    if total <= 96 {
+        let mut buf = [0u8; 96];
+        buf[..PREFIX.len()].copy_from_slice(PREFIX);
+        let mid = PREFIX.len() + name.len();
+        buf[PREFIX.len()..mid].copy_from_slice(name.as_bytes());
+        if pressed {
+            buf[mid..total].copy_from_slice(SUFFIX);
+        }
+        if let Ok(key) = std::str::from_utf8(&buf[..total]) {
+            return a.sprites.get(key).copied();
+        }
+    }
+    if pressed {
+        a.sprites.get(&format!("gui/bedrock/{name}_pressed")).copied()
+    } else {
+        a.sprites.get(&format!("gui/bedrock/{name}")).copied()
+    }
+}
+
 /// Reuse Chat's complete 18x18 border, including its bottommost pixel row.
 fn menu_frame(b: &mut HudBatch, a: &HudAtlas, [x, y, w, h]: [f32; 4], color: u32) {
-    if !a.sprites.contains_key("gui/bedrock/gui") {
+    let Some(gui) = a.sprites.get("gui/bedrock/gui").copied() else {
         draw_mcpe_bevel_button(b, a, [x, y, w, h], color);
         return;
-    }
+    };
     let border = (w / 18.0 * 2.0).min(h / 2.0);
     let xs = [200.0, 202.0, 216.0, 218.0];
     let ys = [82.0, 84.0, 96.0, 100.0];
@@ -1556,10 +1610,10 @@ fn menu_frame(b: &mut HudBatch, a: &HudAtlas, [x, y, w, h]: [f32; 4], color: u32
                     ys[row + 1] - ys[row],
                 ]
             };
-            region(
+            region_rect(
                 b,
                 a,
-                "gui",
+                gui,
                 source,
                 [
                     dx[col],
@@ -1581,7 +1635,7 @@ fn nine(
     [x, y, w, h]: [f32; 4],
     color: u32,
 ) {
-    if let Some(r) = a.sprites.get(&format!("gui/bedrock/{name}")).copied() {
+    if let Some(r) = bedrock_sprite(a, name, false) {
         let xs = [0.0, border, r.w as f32 - border, r.w as f32];
         let ys = [0.0, border, r.h as f32 - border, r.h as f32];
         let dx = [x, x + border, x + w - border, x + w];
@@ -1618,33 +1672,47 @@ fn mining_radius(radius: f32, progress: f32) -> f32 {
         0.0
     }
 }
-fn circle_points() -> &'static [[f32; 2]; 65] {
-    static POINTS: std::sync::OnceLock<[[f32; 2]; 65]> = std::sync::OnceLock::new();
+fn circle_points() -> &'static [[f32; 2]; 33] {
+    static POINTS: std::sync::OnceLock<[[f32; 2]; 33]> = std::sync::OnceLock::new();
     POINTS.get_or_init(|| {
         std::array::from_fn(|i| {
-            let angle = i as f32 / 64.0 * std::f32::consts::TAU;
+            let angle = i as f32 / 32.0 * std::f32::consts::TAU;
             [angle.cos(), angle.sin()]
         })
     })
 }
+fn white_uv(a: &HudAtlas) -> Option<[[f32; 2]; 4]> {
+    let white = a.sprites.get("horizon/white")?;
+    Some([[(white.u0 + white.u1) * 0.5, (white.v0 + white.v1) * 0.5]; 4])
+}
 // One non-overlapping quad per segment, rather than many blended pixel squares.
-fn ring(b: &mut HudBatch, a: &HudAtlas, center: [f32; 2], radius: f32, color: u32) {
-    let Some(white) = a.sprites.get("horizon/white") else {
+fn ring_uv(b: &mut HudBatch, uv: [[f32; 2]; 4], center: [f32; 2], radius: f32, color: u32) {
+    if radius <= 0.5 || (color >> 24) == 0 {
         return;
-    };
-    let uv = [[(white.u0 + white.u1) / 2.0, (white.v0 + white.v1) / 2.0]; 4];
+    }
+    let outer = radius + 0.7;
+    let inner = (radius - 0.7).max(0.0);
     for segment in circle_points().windows(2) {
-        let point = |p: [f32; 2], r: f32| [center[0] + p[0] * r, center[1] + p[1] * r];
+        let p0 = segment[0];
+        let p1 = segment[1];
         b.quad(
             [
-                point(segment[0], radius + 0.7),
-                point(segment[1], radius + 0.7),
-                point(segment[1], (radius - 0.7).max(0.0)),
-                point(segment[0], (radius - 0.7).max(0.0)),
+                [center[0] + p0[0] * outer, center[1] + p0[1] * outer],
+                [center[0] + p1[0] * outer, center[1] + p1[1] * outer],
+                [center[0] + p1[0] * inner, center[1] + p1[1] * inner],
+                [center[0] + p0[0] * inner, center[1] + p0[1] * inner],
             ],
             uv,
             color,
         );
+    }
+}
+fn ring(b: &mut HudBatch, a: &HudAtlas, center: [f32; 2], radius: f32, color: u32) {
+    if radius <= 0.5 || (color >> 24) == 0 {
+        return;
+    }
+    if let Some(uv) = white_uv(a) {
+        ring_uv(b, uv, center, radius, color);
     }
 }
 /// Glyphs such as the inventory ellipsis are deliberately wide and short.
@@ -1667,15 +1735,15 @@ pub fn draw_single_mcpe_control(
         if tc.settings.mode == Mode::Dpad {
             let cell = size / 3.0;
             for (dx, dy, name) in [
-                (0, -1, "up"),
-                (-1, 0, "left"),
-                (1, 0, "right"),
-                (0, 1, "down"),
+                (0, -1, "controls/up"),
+                (-1, 0, "controls/left"),
+                (1, 0, "controls/right"),
+                (0, 1, "controls/down"),
             ] {
                 fitted_sprite(
                     b,
                     a,
-                    &format!("controls/{name}"),
+                    name,
                     [
                         cx + cell * (dx + 1) as f32,
                         cy + cell * (dy + 1) as f32,
@@ -1798,13 +1866,7 @@ pub fn draw_single_mcpe_control(
                 color,
             );
         }
-        _ => fitted_sprite(
-            b,
-            a,
-            &format!("{name}{}", if pressed { "_pressed" } else { "" }),
-            bounds,
-            color,
-        ),
+        _ => fitted_sprite_state(b, a, name, pressed, bounds, color),
     }
 }
 
@@ -1968,14 +2030,10 @@ pub fn draw_goy_static_button(
     }
 }
 
-fn disc(b: &mut HudBatch, a: &HudAtlas, center: [f32; 2], radius: f32, color: u32) {
+fn disc_uv(b: &mut HudBatch, uv: [[f32; 2]; 4], center: [f32; 2], radius: f32, color: u32) {
     if radius <= 0.5 || (color >> 24) == 0 {
         return;
     }
-    let Some(white) = a.sprites.get("horizon/white") else {
-        return;
-    };
-    let uv = [[(white.u0 + white.u1) / 2.0, (white.v0 + white.v1) / 2.0]; 4];
     for segment in circle_points().windows(2) {
         let p0 = [
             center[0] + segment[0][0] * radius,
@@ -1989,6 +2047,15 @@ fn disc(b: &mut HudBatch, a: &HudAtlas, center: [f32; 2], radius: f32, color: u3
     }
 }
 
+fn disc(b: &mut HudBatch, a: &HudAtlas, center: [f32; 2], radius: f32, color: u32) {
+    if radius <= 0.5 || (color >> 24) == 0 {
+        return;
+    }
+    if let Some(uv) = white_uv(a) {
+        disc_uv(b, uv, center, radius, color);
+    }
+}
+
 /// Renders the GoyControl customizable Joystick (Base analog area + Stick knob) using smooth circular geometry.
 pub fn draw_goy_joystick(
     b: &mut HudBatch,
@@ -1997,13 +2064,16 @@ pub fn draw_goy_joystick(
     js: &JoystickStyle,
     stick_vec: [f32; 2],
 ) {
+    let Some(uv) = white_uv(a) else {
+        return;
+    };
     let base_fill = scale_alpha(js.base_color, js.base_opacity);
     let base_stroke = scale_alpha(js.base_stroke_color, js.base_opacity);
     let center = [x + w * 0.5, y + h * 0.5];
     let radius = w.min(h) * 0.5;
-    disc(b, a, center, radius, base_fill);
+    disc_uv(b, uv, center, radius, base_fill);
     if js.base_stroke > 0.1 {
-        ring(b, a, center, radius, base_stroke);
+        ring_uv(b, uv, center, radius, base_stroke);
     }
     let kr = (w.min(h) * js.stick_size.clamp(0.20, 0.85)) * 0.5;
     let kcenter = [
@@ -2012,14 +2082,25 @@ pub fn draw_goy_joystick(
     ];
     let stick_fill = scale_alpha(js.stick_color, js.stick_opacity);
     let stick_stroke = scale_alpha(js.stick_stroke_color, js.stick_opacity);
-    disc(b, a, kcenter, kr, stick_fill);
+    disc_uv(b, uv, kcenter, kr, stick_fill);
     if js.stick_stroke > 0.1 {
-        ring(b, a, kcenter, kr, stick_stroke);
+        ring_uv(b, uv, kcenter, kr, stick_stroke);
     }
 }
 
-fn fitted_sprite(b: &mut HudBatch, a: &HudAtlas, name: &str, [x, y, w, h]: [f32; 4], color: u32) {
-    if let Some(rect) = a.sprites.get(&format!("gui/bedrock/{name}")).copied() {
+fn fitted_sprite(b: &mut HudBatch, a: &HudAtlas, name: &str, bounds: [f32; 4], color: u32) {
+    fitted_sprite_state(b, a, name, false, bounds, color);
+}
+
+fn fitted_sprite_state(
+    b: &mut HudBatch,
+    a: &HudAtlas,
+    name: &str,
+    pressed: bool,
+    [x, y, w, h]: [f32; 4],
+    color: u32,
+) {
+    if let Some(rect) = bedrock_sprite(a, name, pressed) {
         let scale = (w / rect.w as f32).min(h / rect.h as f32);
         let (width, height) = (rect.w as f32 * scale, rect.h as f32 * scale);
         control_quad(
@@ -2119,22 +2200,33 @@ fn fitted_sprite(b: &mut HudBatch, a: &HudAtlas, name: &str, [x, y, w, h]: [f32;
         }
     }
 }
-fn region(
+fn region_rect(
     b: &mut HudBatch,
     a: &HudAtlas,
-    name: &str,
+    mut r: crate::hud::Rect,
     [sx, sy, sw, sh]: [f32; 4],
     [x, y, w, h]: [f32; 4],
     color: u32,
 ) {
-    if let Some(mut r) = a.sprites.get(&format!("gui/bedrock/{name}")).copied() {
-        let (u, v) = (r.u0, r.v0);
-        let (du, dv) = ((r.u1 - u) / r.w as f32, (r.v1 - v) / r.h as f32);
-        r.u0 = u + sx * du;
-        r.u1 = u + (sx + sw) * du;
-        r.v0 = v + sy * dv;
-        r.v1 = v + (sy + sh) * dv;
-        control_quad(b, a, x, y, w, h, r, color);
+    let (u, v) = (r.u0, r.v0);
+    let (du, dv) = ((r.u1 - u) / r.w as f32, (r.v1 - v) / r.h as f32);
+    r.u0 = u + sx * du;
+    r.u1 = u + (sx + sw) * du;
+    r.v0 = v + sy * dv;
+    r.v1 = v + (sy + sh) * dv;
+    control_quad(b, a, x, y, w, h, r, color);
+}
+
+fn region(
+    b: &mut HudBatch,
+    a: &HudAtlas,
+    name: &str,
+    src: [f32; 4],
+    dst: [f32; 4],
+    color: u32,
+) {
+    if let Some(r) = bedrock_sprite(a, name, false) {
+        region_rect(b, a, r, src, dst, color);
     }
 }
 

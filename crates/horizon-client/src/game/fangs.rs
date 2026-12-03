@@ -165,6 +165,9 @@ impl Game<'_> {
         alpha: f64,
         out: &mut Vec<horizon_client::mesher::Vertex>,
     ) {
+        if self.fangs.list.is_empty() {
+            return;
+        }
         let Some(model) = self.fangs.model.as_ref() else {
             return;
         };
@@ -178,8 +181,22 @@ impl Game<'_> {
             return;
         };
         let partial = alpha as f32;
+        let range = super::entity_culling::default_range(
+            glam::DVec3::new(0.5, 0.8, 0.5),
+            self.view_scale(),
+        );
         for f in &self.fangs.list {
             if !f.started {
+                continue;
+            }
+            let at = glam::DVec3::from_array(f.pos);
+            if !self.entity_in_view(
+                camera,
+                at,
+                range,
+                at - glam::DVec3::new(0.5, 0.0, 0.5),
+                at + glam::DVec3::new(0.5, 1.5, 0.5),
+            ) {
                 continue;
             }
             // getAnimationProgress.

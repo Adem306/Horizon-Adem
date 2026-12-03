@@ -10,8 +10,18 @@ impl Game<'_> {
     /// `Some(None)`. `None` when the view hits a block or nothing.
     pub(super) fn pick_entity_hit(&self) -> Option<Option<i32>> {
         let mut best: Option<(f64, Option<i32>)> = None;
+        let mut block_dist_sq: Option<Option<f64>> = None;
         let mut offer = |distance: f64, id: Option<i32>| {
-            if self.before_block(distance) && best.is_none_or(|b| distance < b.0) {
+            if !best.is_none_or(|b| distance < b.0) {
+                return;
+            }
+            let limit_sq = *block_dist_sq.get_or_insert_with(|| {
+                let h = self.pick_unfiltered()?;
+                let eye = self.aim().map(|(eye, _)| eye).unwrap_or_default();
+                let (dx, dy, dz) = (h.point[0] - eye[0], h.point[1] - eye[1], h.point[2] - eye[2]);
+                Some(dx * dx + dy * dy + dz * dz)
+            });
+            if limit_sq.is_none_or(|b2| distance < 0.0 || b2 > distance * distance) {
                 best = Some((distance, id));
             }
         };
@@ -42,8 +52,18 @@ impl Game<'_> {
         // The nearest entity wins, as in `pick_entity_hit`; one whose UUID
         // the client doesn't know (the dragon's parts) suggests nothing.
         let mut best: Option<(f64, Option<[i32; 4]>)> = None;
+        let mut block_dist_sq: Option<Option<f64>> = None;
         let mut offer = |distance: f64, uuid: Option<[i32; 4]>| {
-            if self.before_block(distance) && best.is_none_or(|b| distance < b.0) {
+            if !best.is_none_or(|b| distance < b.0) {
+                return;
+            }
+            let limit_sq = *block_dist_sq.get_or_insert_with(|| {
+                let h = self.pick_unfiltered()?;
+                let eye = self.aim().map(|(eye, _)| eye).unwrap_or_default();
+                let (dx, dy, dz) = (h.point[0] - eye[0], h.point[1] - eye[1], h.point[2] - eye[2]);
+                Some(dx * dx + dy * dy + dz * dz)
+            });
+            if limit_sq.is_none_or(|b2| distance < 0.0 || b2 > distance * distance) {
                 best = Some((distance, uuid));
             }
         };

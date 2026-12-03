@@ -280,7 +280,7 @@ use super::{
 };
 use horizon_assets::item_model::StackView;
 pub(crate) use horizon_client::mod_api::{
-    self, AttachmentResult, Attachments, BiomeColors, BlockProperties, ClientboundPlayPacket,
+    self, BiomeColors, BlockProperties, ClientboundPlayPacket,
     EntityDataValue, EquipmentSlot, Holder, HudMode, ItemEnergyBuffer, LayerDefinition,
     ModEnergyBuffer, Music, MusicLayer, NativeBlockRim, NativeBossBar, NativeCamera,
     NativeClock, NativeColoredLight, NativeCommand, NativeConfig, NativeConfigFile, NativeDataMapType,
@@ -293,7 +293,6 @@ pub(crate) use horizon_client::mod_api::{
     ServerTickPhase, SpawnEntry, Suggestion, TickSpan, WorldHold, WorldPhase, WorldPrimitives,
 };
 use horizon_client::{
-    camera::{CameraEntity, FovPlayer},
     fog::{FogData, FogType},
     hud_layout::{GuiDraw, HealthHud, HealthInputs},
     merchant::MerchantOffer,

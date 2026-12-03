@@ -848,9 +848,9 @@ impl Game<'_> {
         };
         let player_type = super::perspective::player_type(&root);
         let streaming_threads = if cfg!(target_os = "android") && self.integrated.is_some() {
-            (self.res.threads() / 2).max(2)
+            (self.res.threads() / 3).clamp(1, 2)
         } else if cfg!(target_os = "android") {
-            self.res.threads().min(4)
+            (self.res.threads() / 2).clamp(2, 3)
         } else {
             self.res.threads()
         };
@@ -913,7 +913,7 @@ impl Game<'_> {
         self.title = None;
         self.dim = Dim::Overworld;
         self.clear_lod();
-        self.pending_uploads.clear();
+        self.clear_pending_uploads();
         if let Some(r) = self.renderer.as_mut() {
             r.clear_sections(self.world.layout());
         }
@@ -1137,7 +1137,7 @@ impl Game<'_> {
         self.screen = Screen::Playing;
         self.container = None;
         self.clear_lod();
-        self.pending_uploads.clear();
+        self.clear_pending_uploads();
         if let Some(r) = self.renderer.as_mut() {
             r.clear_sections(self.world.layout());
         }
@@ -2050,9 +2050,9 @@ impl Game<'_> {
             // A new ClientLevel: Minecraft.setLevel stops every sound.
             self.stop_sounds_for_new_level();
             let streaming_threads = if cfg!(target_os = "android") && self.integrated.is_some() {
-                (self.res.threads() / 2).max(2)
+                (self.res.threads() / 3).clamp(1, 2)
             } else if cfg!(target_os = "android") {
-                self.res.threads().min(4)
+                (self.res.threads() / 2).clamp(2, 3)
             } else {
                 self.res.threads()
             };
@@ -2099,7 +2099,7 @@ impl Game<'_> {
                 r.chunk_center = (0, 0);
             }
             self.clear_lod();
-            self.pending_uploads.clear();
+            self.clear_pending_uploads();
             if let Some(renderer) = self.renderer.as_mut() {
                 renderer.clear_sections(self.world.layout());
             }
@@ -5870,35 +5870,38 @@ impl Game<'_> {
             return Vec3::ZERO;
         }
         let bounds = p.bounds();
-        let teams = self.mob_teams();
         // `Entity.getTeam` is `Scoreboard.getPlayersTeam(getScoreboardName())`:
         // a player's score holder is its profile name, every other entity's
         // its UUID text. `mob_teams` keys by UUID and names the local player
         // `PLAYER_NAME`, which misses a server's teams for players.
         let board = &self.score.board;
         let player_team = board.players_team(&r.profile_name);
+        let mut teams = None;
         let mut push = Vec3::ZERO;
         for m in &self.mobs {
-            let listed = r
-                .level_players
-                .get(&(m.id as i32))
-                .and_then(|uuid| r.tab_players.get(uuid));
-            let spectator = listed.is_some_and(|t| t.game_mode == SPECTATOR);
-            let mob_team = match listed {
-                Some(t) => board.players_team(&t.name),
-                None => teams.of(Who::Mob(m.id)),
-            };
-            // Bats never push; a spectator has no physics; passengers of the
-            // same vehicle never push each other.
+            // Cheap register checks and AABB overlap FIRST before any HashMap
+            // or team-table allocation/lookup (rejects >99% of mobs immediately).
             if !m.alive()
-                || spectator
                 || m.species() == horizon_client::mobs::Species::Bat
                 || self
                     .riding
                     .is_some_and(|v| v == m.id || m.extra.mount == Some(v))
                 || !m.bounds().intersects(bounds)
-                || !horizon_client::scoreboard::pushable_by(mob_team, player_team, true)
             {
+                continue;
+            }
+            let listed = r
+                .level_players
+                .get(&(m.id as i32))
+                .and_then(|uuid| r.tab_players.get(uuid));
+            if listed.is_some_and(|t| t.game_mode == SPECTATOR) {
+                continue;
+            }
+            let mob_team = match listed {
+                Some(t) => board.players_team(&t.name),
+                None => teams.get_or_insert_with(|| self.mob_teams()).of(Who::Mob(m.id)),
+            };
+            if !horizon_client::scoreboard::pushable_by(mob_team, player_team, true) {
                 continue;
             }
             // Entity.push(Entity), `this` the player.
@@ -5982,47 +5985,74 @@ impl Game<'_> {
             self.tick_text_displays();
             self.tick_remote_ominous_item_spawners();
         }
+        // Single scan for rare mob species so we skip per-tick Vec allocations
+        // and world queries when no wolf, cat, or wither is present.
+        let mut has_wolf = false;
+        let mut has_cat = false;
+        let mut has_wither = false;
+        for m in &self.mobs {
+            match m.species() {
+                horizon_client::mobs::Species::Wolf => has_wolf = true,
+                horizon_client::mobs::Species::Cat => has_cat = true,
+                horizon_client::mobs::Species::Wither => has_wither = true,
+                _ => {}
+            }
+        }
         // EntityFluidInteraction.update for the entities this window only displays: the
         // server never sends the fluid contact, and the renderers read it (cod, salmon and
         // tropical fish lie on their side without `in_water`, #1591).
+        // Distant (>32 blocks) idle mobs outside fluids refresh every 8 ticks (staggered by id).
         // A frozen level ticks only the players, as below.
         // Entity.isInRain for the wolves, which dry off by their own `Wolf.tick`.
-        let (fluids, rain, thundering): (Vec<_>, Vec<_>, bool) = {
-            let w = self.mob_world_base(&[]);
-            let players = self.remote.as_ref().map(|r| &r.level_players);
-            let fluids = self
-                .mobs
-                .iter()
-                .map(|m| {
-                    (running || players.is_some_and(|p| p.contains_key(&(m.id as i32))))
-                        .then(|| w.fluids(m.bounds(), m.eye_y()))
-                })
-                .collect();
-            let rain = self
-                .mobs
-                .iter()
-                .map(|m| {
-                    m.species() == horizon_client::mobs::Species::Wolf
-                        && horizon_client::mobs::tame::in_rain(m, &w)
-                })
-                .collect();
-            (fluids, rain, w.thundering)
-        };
-        for (m, fluids) in self.mobs.iter_mut().zip(fluids) {
-            if let Some(fluids) = fluids {
-                m.fluids = fluids;
-            }
+        let (fluids, wolf_rain, thundering): (Vec<_>, Vec<(usize, bool)>, bool) =
+            if self.mobs.is_empty() {
+                (
+                    Vec::new(),
+                    Vec::new(),
+                    self.dim == super::Dim::Overworld && self.world.weather.levels(1.0).1 > 0.9,
+                )
+            } else {
+                let w = self.mob_world_base(&[]);
+                let players = self.remote.as_ref().map(|r| &r.level_players);
+                let player_pos = self.player.as_ref().map(|p| p.position);
+                let ticks = self.ticks;
+                let mut fluids = Vec::new();
+                let mut wolf_rain = Vec::new();
+                for (idx, m) in self.mobs.iter().enumerate() {
+                    let is_player = players.is_some_and(|p| p.contains_key(&(m.id as i32)));
+                    if running || is_player {
+                        let moved = m.position != m.previous;
+                        let in_fluid = m.fluids.in_water || m.fluids.in_lava;
+                        let near_player = player_pos.is_none_or(|pp| {
+                            let dx = m.position.x - pp.x;
+                            let dy = m.position.y - pp.y;
+                            let dz = m.position.z - pp.z;
+                            dx * dx + dy * dy + dz * dz <= 32.0 * 32.0
+                        });
+                        if is_player
+                            || near_player
+                            || moved
+                            || in_fluid
+                            || (ticks.wrapping_add(u64::from(m.id)) & 7) == 0
+                        {
+                            fluids.push((idx, w.fluids(m.bounds(), m.eye_y())));
+                        }
+                    }
+                    if has_wolf && m.species() == horizon_client::mobs::Species::Wolf {
+                        wolf_rain.push((idx, horizon_client::mobs::tame::in_rain(m, &w)));
+                    }
+                }
+                (fluids, wolf_rain, w.thundering)
+            };
+        for (idx, contact) in fluids {
+            self.mobs[idx].fluids = contact;
         }
         let game_time = self.world.game_time;
         // `AbstractPiglin.isConverting`: the dimension is not piglin safe.
         let nether = self.dim == super::Dim::Nether;
         // What a wither's side heads can look at, by network entity id: the
         // mobs and the player (position and eye height).
-        let wither_targets: Vec<(i32, [f64; 3], f64)> = if self
-            .mobs
-            .iter()
-            .any(|m| m.species() == horizon_client::mobs::Species::Wither)
-        {
+        let wither_targets: Vec<(i32, [f64; 3], f64)> = if has_wither {
             let own = self
                 .remote
                 .as_ref()
@@ -6044,7 +6074,7 @@ impl Game<'_> {
         };
         // ExperienceOrb.followNearbyPlayer: the players an orb may go for,
         // their feet and the point `eyeHeight / 2` above them.
-        let followed: Vec<([f64; 3], [f64; 3])> = {
+        let followed: Vec<([f64; 3], [f64; 3])> = if running && !self.orbs.is_empty() {
             let own = self
                 .player
                 .as_ref()
@@ -6073,42 +6103,47 @@ impl Game<'_> {
                     })
             });
             own.into_iter().chain(others).collect()
+        } else {
+            Vec::new()
         };
         // The mount this client moves ticks in `remote_ride` instead, as its
         // authoritative side (LivingEntity.tick with travelRidden).
         let driven = self.driven_mount().map(|m| m.id);
         // Cat.handleLieDown: the sleeping players (another's, drawn lying in
         // a bed, and this client's own) a lying cat can lie on top of.
-        let sleepers: Vec<horizon_core::geometry::Aabb> = self
-            .remote
-            .as_ref()
-            .map(|r| {
-                self.mobs
-                    .iter()
-                    .filter(|m| {
-                        r.level_players.contains_key(&(m.id as i32)) && m.extra.ints[1] != 0
-                    })
-                    .map(|m| {
-                        let p = m.position;
-                        horizon_core::geometry::Aabb::new(
-                            horizon_core::geometry::Vec3::new(p.x - 0.1, p.y, p.z - 0.1),
-                            horizon_core::geometry::Vec3::new(p.x + 0.1, p.y + 0.2, p.z + 0.1),
-                        )
-                    })
-                    .chain(self.sleeping.map(|bed| {
-                        let p = horizon_core::geometry::Vec3::new(
-                            f64::from(bed[0]) + 0.5,
-                            f64::from(bed[1]) + 0.6875,
-                            f64::from(bed[2]) + 0.5,
-                        );
-                        horizon_core::geometry::Aabb::new(
-                            horizon_core::geometry::Vec3::new(p.x - 0.1, p.y, p.z - 0.1),
-                            horizon_core::geometry::Vec3::new(p.x + 0.1, p.y + 0.2, p.z + 0.1),
-                        )
-                    }))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let sleepers: Vec<horizon_core::geometry::Aabb> = if has_cat {
+            self.remote
+                .as_ref()
+                .map(|r| {
+                    self.mobs
+                        .iter()
+                        .filter(|m| {
+                            r.level_players.contains_key(&(m.id as i32)) && m.extra.ints[1] != 0
+                        })
+                        .map(|m| {
+                            let p = m.position;
+                            horizon_core::geometry::Aabb::new(
+                                horizon_core::geometry::Vec3::new(p.x - 0.1, p.y, p.z - 0.1),
+                                horizon_core::geometry::Vec3::new(p.x + 0.1, p.y + 0.2, p.z + 0.1),
+                            )
+                        })
+                        .chain(self.sleeping.map(|bed| {
+                            let p = horizon_core::geometry::Vec3::new(
+                                f64::from(bed[0]) + 0.5,
+                                f64::from(bed[1]) + 0.6875,
+                                f64::from(bed[2]) + 0.5,
+                            );
+                            horizon_core::geometry::Aabb::new(
+                                horizon_core::geometry::Vec3::new(p.x - 0.1, p.y, p.z - 0.1),
+                                horizon_core::geometry::Vec3::new(p.x + 0.1, p.y + 0.2, p.z + 0.1),
+                            )
+                        }))
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let Some(r) = self.remote.as_mut() else {
             return;
         };
@@ -6120,7 +6155,15 @@ impl Game<'_> {
         let tab_players = &r.tab_players;
         let mut using = Vec::new();
         let mut mob_fx = Vec::new();
-        for (m, rain) in self.mobs.iter_mut().zip(rain) {
+        let mut wolf_cursor = 0usize;
+        for (mob_idx, m) in self.mobs.iter_mut().enumerate() {
+            let rain = if wolf_cursor < wolf_rain.len() && wolf_rain[wolf_cursor].0 == mob_idx {
+                let in_rain = wolf_rain[wolf_cursor].1;
+                wolf_cursor += 1;
+                in_rain
+            } else {
+                false
+            };
             let player = players.contains_key(&(m.id as i32));
             if player {
                 // AvatarRenderer.extractRenderState: isSpectator, from the player list.

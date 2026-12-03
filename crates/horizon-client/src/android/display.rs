@@ -54,14 +54,28 @@ pub fn set_scale(scale: RenderScale) {
 }
 
 #[cfg(target_os = "android")]
+thread_local! {
+    static LAST_BOUNDS_GEOMETRY: std::cell::Cell<(u32, u32, i32)> =
+        const { std::cell::Cell::new((0, 0, -1)) };
+}
+
+#[cfg(target_os = "android")]
 fn desired(window: &winit::window::Window) -> Option<[u32; 2]> {
     let scale = RenderScale::new(REQUESTED_SCALE.load(std::sync::atomic::Ordering::Relaxed));
-    crate::native_ime::refresh_bounds();
     let current = window.inner_size();
     let physical = window.outer_size();
     if physical.width == 0 || physical.height == 0 {
         return None;
     }
+    let geometry = (
+        physical.width,
+        physical.height,
+        crate::platform::display_rotation(),
+    );
+    if LAST_BOUNDS_GEOMETRY.with(|last| last.replace(geometry) != geometry) {
+        crate::native_ime::invalidate_bounds();
+    }
+    crate::native_ime::refresh_bounds();
     let [_, _, width, height] =
         winit::platform::android::native_content_rect([physical.width, physical.height]);
     let view = [width.max(1), height.max(1)];
@@ -97,6 +111,7 @@ fn set_render_size(window: &winit::window::Window, size: [u32; 2]) -> Result<[u3
 /// Set logical dimensions before a renderer recreates its native surface.
 #[cfg(target_os = "android")]
 pub fn prepare(window: &winit::window::Window) -> Result<Option<[u32; 2]>, String> {
+    crate::native_ime::invalidate_bounds();
     desired(window)
         .map(|size| set_render_size(window, size))
         .transpose()

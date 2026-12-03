@@ -16,7 +16,7 @@ pub(super) const REFUSED: &str =
 fn is_two_factor_error(value: &Value) -> bool {
     value["errorMessage"].as_str().is_some_and(|message| {
         let lower = message.to_ascii_lowercase();
-        lower.contains("two factor") || lower.contains("two-factor")
+        lower.contains("two factor") || lower.contains("two-factor") || lower.contains("2fa")
     })
 }
 
@@ -108,7 +108,7 @@ fn sanitize_texture_url(raw: &str) -> Option<String> {
     let allowed = authority.eq_ignore_ascii_case("textures.minecraft.net")
         || authority.eq_ignore_ascii_case("ely.by")
         || authority.eq_ignore_ascii_case("skinsystem.ely.by");
-    if !allowed {
+    if !allowed || rest.as_bytes().get(authority_end) != Some(&b'/') || rest.len() <= authority_end + 1 {
         return None;
     }
     Some(format!("https://{rest}"))

@@ -1027,7 +1027,22 @@ pub struct HudBatch {
     pub blur_at: u32,
     /// Player object profiles encountered while painting text this frame.
     pub inline_profiles: Vec<serde_json::Value>,
+    glyph_scratch: Vec<GlyphEntry>,
 }
+
+type GlyphEntry = (
+    f32,
+    crate::font::Glyph,
+    u32,
+    Option<u32>,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    f32,
+    Option<crate::text::InlineObject>,
+);
 /// How a run of HUD vertices blends and tests depth.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Blend {
@@ -1080,6 +1095,7 @@ impl HudBatch {
             game_time: 0.0,
             blur_at: 0,
             inline_profiles: Vec::new(),
+            glyph_scratch: Vec::new(),
         }
     }
     /// Draw the vertices added since `start` with the inverting blend.
@@ -1415,12 +1431,58 @@ impl HudBatch {
         color: u32,
         shadow: bool,
     ) -> f32 {
+        if text.is_ascii() && !text.contains('§') {
+            return self.plain_ascii_text(atlas, text, x, y, color, shadow);
+        }
         let t = if text.contains('§') {
             crate::text::Text::legacy(text)
         } else {
             crate::text::Text::literal(text)
         };
         self.text_styled(atlas, &t, x, y, color, shadow)
+    }
+    /// Zero-allocation fast path for plain ASCII text without legacy `§` codes.
+    fn plain_ascii_text(
+        &mut self,
+        atlas: &HudAtlas,
+        text: &str,
+        x: f32,
+        y: f32,
+        color: u32,
+        shadow: bool,
+    ) -> f32 {
+        if text.is_empty() {
+            return 0.0;
+        }
+        let font = &atlas.font;
+        let default_style = crate::text::Style::default();
+        let mut glyphs = std::mem::take(&mut self.glyph_scratch);
+        glyphs.clear();
+        let mut cursor = x;
+        for (i, ch) in text.chars().enumerate() {
+            let g = font.glyph_styled(ch, &default_style);
+            let advance = g.advance;
+            glyphs.push((
+                cursor,
+                g,
+                color,
+                None,
+                false,
+                false,
+                false,
+                false,
+                i == 0,
+                advance,
+                None,
+            ));
+            cursor += advance;
+        }
+        self.patches.extend(font.take_patches());
+        let white = font.white();
+        let alpha = (color >> 24) as u8;
+        self.emit_glyphs(atlas, &glyphs, y, alpha, shadow, false, white);
+        self.glyph_scratch = glyphs;
+        cursor - x
     }
     /// Font.drawInternal: styled glyphs, shadows first, with bold, italic,
     /// underline and strikethrough. `color` is the default colour and alpha.
@@ -1469,7 +1531,8 @@ impl HudBatch {
         let text = crate::bidi::visual(&text);
         let font = &atlas.font;
         let alpha = (color >> 24) as u8;
-        let mut glyphs = Vec::new();
+        let mut glyphs = std::mem::take(&mut self.glyph_scratch);
+        glyphs.clear();
         let mut cursor = x;
         let mut previous = None;
         for (i, (ch, style)) in text.chars().enumerate() {
@@ -1528,6 +1591,21 @@ impl HudBatch {
         }
         self.patches.extend(font.take_patches());
         let white = font.white();
+        self.emit_glyphs(atlas, &glyphs, y, alpha, shadow, world, white);
+        self.glyph_scratch = glyphs;
+        cursor - x
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn emit_glyphs(
+        &mut self,
+        atlas: &HudAtlas,
+        glyphs: &[GlyphEntry],
+        y: f32,
+        alpha: u8,
+        shadow: bool,
+        world: bool,
+        white: Rect,
+    ) {
         let has_shadow = shadow
             || glyphs
                 .iter()
@@ -1556,7 +1634,7 @@ impl HudBatch {
                 first,
                 advance,
                 object,
-            ) in &glyphs
+            ) in glyphs
             {
                 if let Some(object) = object {
                     if !is_shadow {
@@ -1652,7 +1730,6 @@ impl HudBatch {
                 }
             }
         }
-        cursor - x
     }
 
     fn draw_inline_object(
@@ -1730,17 +1807,24 @@ impl HudBatch {
         background: u32,
     ) -> usize {
         let x = -atlas.font.width_text(text) / 2.0;
-        let start = self.vertices.len();
-        let advance = self.text_styled(atlas, text, x, y, color, false);
         if background >> 24 == 0 {
+            self.text_styled(atlas, text, x, y, color, false);
             return 0;
         }
         // PreparedTextBuilder.markBackground: one pixel round the advances,
-        // from a pixel above the line to 9 below its top.
-        let glyphs = self.vertices.split_off(start);
-        self.fill(atlas, x - 1.0, y - 1.0, advance + 1.0, 10.0, background);
+        // from a pixel above the line to 9 below its top. Emit the background
+        // quad first and patch its right edge once `advance` is known to avoid
+        // splitting and reallocating the glyph vertices.
+        let start = self.vertices.len();
+        self.fill(atlas, x - 1.0, y - 1.0, 0.0, 10.0, background);
         let behind = self.vertices.len() - start;
-        self.vertices.extend(glyphs);
+        let advance = self.text_styled(atlas, text, x, y, color, false);
+        let right = (x - 1.0) + (advance + 1.0);
+        if behind == 6 {
+            self.vertices[start + 1].pos[0] = right;
+            self.vertices[start + 2].pos[0] = right;
+            self.vertices[start + 4].pos[0] = right;
+        }
         behind
     }
 }
@@ -1792,6 +1876,8 @@ pub struct HudRenderer {
     /// Target pixels per window pixel: above 1 for a screenshot drawn larger than the
     /// window (`Renderer::screenshot_quality`).
     pub zoom: f32,
+    anim_scratch_a: Vec<u8>,
+    anim_scratch_b: Vec<u8>,
 }
 impl HudRenderer {
     pub fn new(
@@ -2022,6 +2108,8 @@ impl HudRenderer {
             atlas_view: view.clone(),
             pack_text: None,
             zoom: 1.0,
+            anim_scratch_a: Vec::new(),
+            anim_scratch_b: Vec::new(),
         })
     }
     /// Draw the GUI's text with `shader` (`HudAtlas::text_shader`), or natively.
@@ -2053,21 +2141,19 @@ impl HudRenderer {
                 continue;
             }
             let (w, h) = rect.texels((texture.width(), texture.height()));
-            let pixels = if blend.millis == 0 {
-                animation.resized_pixels(blend.frame, w, h)
-            } else {
-                let current = animation.resized_pixels(blend.frame, w, h);
-                let next = animation.resized_pixels(blend.next, w, h);
+            animation.resized_pixels_into(blend.frame, w, h, &mut self.anim_scratch_a);
+            if blend.millis != 0 {
+                animation.resized_pixels_into(blend.next, w, h, &mut self.anim_scratch_b);
                 let millis = blend.millis;
-                current
-                    .iter()
-                    .zip(next)
-                    .map(|(&a, b)| {
-                        ((u32::from(a) * (1000 - millis) + u32::from(b) * millis + 500) / 1000)
-                            as u8
-                    })
-                    .collect()
-            };
+                let inv = 1000 - millis;
+                for (a, &b) in self
+                    .anim_scratch_a
+                    .iter_mut()
+                    .zip(self.anim_scratch_b.iter())
+                {
+                    *a = ((u32::from(*a) * inv + u32::from(b) * millis + 500) / 1000) as u8;
+                }
+            }
             uploads.texture(
                 encoder,
                 wgpu::TexelCopyTextureInfo {
@@ -2082,7 +2168,7 @@ impl HudRenderer {
                 },
                 w,
                 h,
-                &pixels,
+                &self.anim_scratch_a,
             );
             *previous = state;
         }
@@ -2186,6 +2272,8 @@ impl HudRenderer {
         );
     }
     /// Draw part of the prepared batch, preserving its blend/depth runs.
+    /// Consecutive `Blend::Depth` runs with pairwise-disjoint scissor rectangles
+    /// share a single cleared depth pass to avoid redundant tile-memory loads on mobile GPUs.
     pub fn draw_range(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -2207,76 +2295,138 @@ impl HudRenderer {
                 store: wgpu::StoreOp::Store,
             },
         })];
-        let runs = batch.runs_in(vertices);
+        let single_alpha;
+        let runs_vec;
+        let runs: &[(std::ops::Range<u32>, Blend)] = if batch.blends.is_empty() {
+            single_alpha = [(vertices, Blend::Alpha)];
+            &single_alpha
+        } else {
+            runs_vec = batch.runs_in(vertices);
+            &runs_vec
+        };
         let mut at = 0;
         while at < runs.len() {
-            let clip = match runs[at].1 {
-                Blend::Depth(clip) => Some(clip),
-                _ => None,
-            };
-            let end = if clip.is_some() {
-                at + 1
-            } else {
-                runs[at..]
-                    .iter()
-                    .position(|(_, b)| matches!(b, Blend::Depth(_)))
-                    .map_or(runs.len(), |n| at + n)
-            };
+            let (end, is_depth, has_visible_depth) =
+                next_hud_pass(runs, at, self.zoom, size);
+            if is_depth && !has_visible_depth {
+                at = end;
+                continue;
+            }
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("HUD"),
                 color_attachments: &attachments,
-                depth_stencil_attachment: clip.map(|_| wgpu::RenderPassDepthStencilAttachment {
-                    view: depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
+                depth_stencil_attachment: is_depth.then_some(
+                    wgpu::RenderPassDepthStencilAttachment {
+                        view: depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                        stencil_ops: None,
+                    },
+                ),
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.group, &[]);
             pass.set_vertex_buffer(0, self.buffer.slice(..));
-            if let Some(clip) = clip {
-                let [x, y, w, h] = clip.map(|v| (v as f32 * self.zoom) as u32);
-                let (x, y) = (x.min(size[0]), y.min(size[1]));
-                let (w, h) = (w.min(size[0] - x), h.min(size[1] - y));
-                if w == 0 || h == 0 {
-                    at = end;
-                    continue;
+            if is_depth {
+                pass.set_pipeline(&self.depth_pipeline);
+                for (range, blend) in &runs[at..end] {
+                    if let Blend::Depth(clip) = *blend
+                        && let Some([x, y, w, h]) = clamp_scissor(clip, self.zoom, size)
+                    {
+                        pass.set_scissor_rect(x, y, w, h);
+                        pass.draw(range.clone(), 0..1);
+                    }
                 }
-                pass.set_scissor_rect(x, y, w, h);
-            }
-            for (range, blend) in &runs[at..end] {
-                let pipeline = match blend {
-                    Blend::Alpha => &self.pipeline,
-                    Blend::Invert => &self.invert_pipeline,
-                    Blend::Additive => &self.additive_pipeline,
-                    Blend::Depth(_) => &self.depth_pipeline,
-                    Blend::Vignette => &self.vignette_pipeline,
-                    Blend::EndPortal => &self.end_portal_pipeline,
-                };
-                match &self.pack_text {
-                    Some(pack_text) if *blend == Blend::Alpha => {
-                        for (part, text) in pack_text::text_runs(&batch.vertices, range.clone()) {
-                            if text {
-                                pack_text.draw(&mut pass, part);
-                                pass.set_bind_group(0, &self.group, &[]);
-                            } else {
-                                pass.set_pipeline(pipeline);
-                                pass.draw(part, 0..1);
+            } else {
+                for (range, blend) in &runs[at..end] {
+                    let pipeline = match blend {
+                        Blend::Alpha => &self.pipeline,
+                        Blend::Invert => &self.invert_pipeline,
+                        Blend::Additive => &self.additive_pipeline,
+                        Blend::Depth(_) => &self.depth_pipeline,
+                        Blend::Vignette => &self.vignette_pipeline,
+                        Blend::EndPortal => &self.end_portal_pipeline,
+                    };
+                    match &self.pack_text {
+                        Some(pack_text) if *blend == Blend::Alpha => {
+                            for (part, text) in
+                                pack_text::text_runs(&batch.vertices, range.clone())
+                            {
+                                if text {
+                                    pack_text.draw(&mut pass, part);
+                                    pass.set_bind_group(0, &self.group, &[]);
+                                } else {
+                                    pass.set_pipeline(pipeline);
+                                    pass.draw(part, 0..1);
+                                }
                             }
                         }
-                    }
-                    _ => {
-                        pass.set_pipeline(pipeline);
-                        pass.draw(range.clone(), 0..1);
+                        _ => {
+                            pass.set_pipeline(pipeline);
+                            pass.draw(range.clone(), 0..1);
+                        }
                     }
                 }
             }
             at = end;
         }
     }
+}
+
+fn clamp_scissor(clip: [u32; 4], zoom: f32, size: [u32; 2]) -> Option<[u32; 4]> {
+    let [x, y, w, h] = clip.map(|v| (v as f32 * zoom) as u32);
+    let (x, y) = (x.min(size[0]), y.min(size[1]));
+    let (w, h) = (w.min(size[0] - x), h.min(size[1] - y));
+    (w > 0 && h > 0).then_some([x, y, w, h])
+}
+
+fn rects_overlap(a: [u32; 4], b: [u32; 4]) -> bool {
+    a[0] < b[0].saturating_add(b[2])
+        && b[0] < a[0].saturating_add(a[2])
+        && a[1] < b[1].saturating_add(b[3])
+        && b[1] < a[1].saturating_add(a[3])
+}
+
+/// Partition `runs[at..]` into the next render pass: consecutive `Blend::Depth`
+/// runs with pairwise-disjoint clamped scissors share one depth-cleared pass,
+/// while overlapping depth previews split so each sees a clean depth buffer.
+fn next_hud_pass(
+    runs: &[(std::ops::Range<u32>, Blend)],
+    at: usize,
+    zoom: f32,
+    size: [u32; 2],
+) -> (usize, bool, bool) {
+    if !matches!(runs[at].1, Blend::Depth(_)) {
+        let end = runs[at..]
+            .iter()
+            .position(|(_, b)| matches!(b, Blend::Depth(_)))
+            .map_or(runs.len(), |n| at + n);
+        return (end, false, false);
+    }
+    let mut end = at;
+    let mut has_visible = false;
+    while end < runs.len() {
+        let Blend::Depth(clip) = runs[end].1 else {
+            break;
+        };
+        if let Some(rect) = clamp_scissor(clip, zoom, size) {
+            let overlaps = runs[at..end].iter().any(|(_, prev)| {
+                let Blend::Depth(prev_clip) = *prev else {
+                    return false;
+                };
+                clamp_scissor(prev_clip, zoom, size)
+                    .is_some_and(|prev_rect| rects_overlap(prev_rect, rect))
+            });
+            if overlaps {
+                break;
+            }
+            has_visible = true;
+        }
+        end += 1;
+    }
+    (end, true, has_visible)
 }
 
 #[cfg(test)]
@@ -3149,6 +3299,7 @@ mod tests {
                 game_time: 0.0,
                 blur_at: 0,
                 inline_profiles: Vec::new(),
+                glyph_scratch: Vec::new(),
             };
             for (image_width, image_height) in [(195, 136), (176, 166), (176, 222)] {
                 assert_eq!(
@@ -3160,5 +3311,65 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn plain_ascii_fast_path_matches_text_styled() {
+        let atlas = HudAtlas::boot();
+        for shadow in [false, true] {
+            let mut fast = HudBatch::new([640, 360]);
+            let mut slow = HudBatch::new([640, 360]);
+            let a = fast.text(&atlas, "FPS: 120 (XYZ 10 / 64 / -5)", 12.0, 8.0, 0xFFAA_BBCC, shadow);
+            let t = crate::text::Text::literal("FPS: 120 (XYZ 10 / 64 / -5)");
+            let b = slow.text_styled(&atlas, &t, 12.0, 8.0, 0xFFAA_BBCC, shadow);
+            assert_eq!(a, b);
+            assert_eq!(
+                bytemuck::cast_slice::<_, u8>(&fast.vertices),
+                bytemuck::cast_slice::<_, u8>(&slow.vertices)
+            );
+        }
+    }
+
+    #[test]
+    fn depth_pass_batching_merges_disjoint_previews_and_splits_overlaps() {
+        // 9 disjoint hotbar slots between two alpha runs -> 3 passes total (Alpha, 1 Depth, Alpha).
+        let mut runs: Vec<(std::ops::Range<u32>, Blend)> = vec![(0..6, Blend::Alpha)];
+        for slot in 0..9u32 {
+            let start = 6 + slot * 6;
+            runs.push((start..start + 6, Blend::Depth([slot * 20, 100, 16, 16])));
+        }
+        runs.push((60..66, Blend::Alpha));
+        let mut passes = Vec::new();
+        let mut at = 0;
+        while at < runs.len() {
+            let (end, is_depth, visible) = next_hud_pass(&runs, at, 1.0, [640, 360]);
+            if !is_depth || visible {
+                passes.push((at..end, is_depth));
+            }
+            at = end;
+        }
+        assert_eq!(passes, vec![(0..1, false), (1..10, true), (10..11, false)]);
+
+        // Overlapping depth previews must split into separate passes for fresh depth clears.
+        let overlapping = vec![
+            (0..6, Blend::Depth([10, 10, 20, 20])),
+            (6..12, Blend::Depth([20, 15, 20, 20])),
+            (12..18, Blend::Depth([60, 10, 20, 20])),
+        ];
+        let mut passes = Vec::new();
+        let mut at = 0;
+        while at < overlapping.len() {
+            let (end, is_depth, visible) = next_hud_pass(&overlapping, at, 1.0, [640, 360]);
+            if !is_depth || visible {
+                passes.push((at..end, is_depth));
+            }
+            at = end;
+        }
+        assert_eq!(passes, vec![(0..1, true), (1..3, true)]);
+
+        // Off-screen / zero-area depth clips must not open a render pass.
+        let clipped = vec![(0..6, Blend::Depth([700, 10, 16, 16]))];
+        let (end, is_depth, visible) = next_hud_pass(&clipped, 0, 1.0, [640, 360]);
+        assert_eq!((end, is_depth, visible), (1, true, false));
     }
 }

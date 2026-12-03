@@ -13,11 +13,6 @@ use std::{
     time::Duration,
 };
 
-pub fn source_only_mod(project: &Project) -> bool {
-    project.source == browser::SourceId::Horizon
-        && project.loaders.iter().any(|loader| loader == "horizon")
-}
-
 /// Temporary dev registration published as Minecraft Nintendo Switch by PrismarineJS.
 /// Account tokens and client secrets are never bundled.
 pub const MICROSOFT_CLIENT_ID: &str = "00000000441cc96b";
@@ -286,13 +281,6 @@ impl Config {
         let m = if mp < 10 { mp + 3 } else { mp - 9 };
         let year = if m <= 2 { y + 1 } else { y };
         self.last_name_changed = format!("{year:04}-{m:02}-{d:02} at {hh:02}:{mm:02} UTC");
-    }
-    pub fn last_name_changed_label(&self) -> &str {
-        if self.last_name_changed.trim().is_empty() {
-            "Default profile (Never changed)"
-        } else {
-            &self.last_name_changed
-        }
     }
     pub fn ui_scale_label(&self) -> &'static str {
         match self.ui_scale_percent {
@@ -724,7 +712,6 @@ pub struct Catalog {
     pub render_scale_text: String,
     pub update_ui_open: bool,
     pub update_anim_time: f32,
-    pub update_scroll: f32,
     pub update_info: Option<crate::updater::ReleaseInfo>,
     pub duplicate_preset_confirm: Option<(String, String, String)>,
     pub compiler_mode: CompilerMode,
@@ -792,7 +779,6 @@ impl Catalog {
             render_scale_text: String::new(),
             update_ui_open: false,
             update_anim_time: 0.0,
-            update_scroll: 0.0,
             update_info: None,
             duplicate_preset_confirm: None,
             compiler_mode: CompilerMode::JarMod,

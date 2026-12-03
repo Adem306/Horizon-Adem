@@ -15,9 +15,13 @@ pub const GOOGLE_SANS_FONT: &str = "Google Sans";
 pub const MONO: &str = "Geist Mono";
 pub mod night;
 
-/// The launcher's and the website's display face (headings, navigation, buttons, badges only):
-/// Pixelify Sans, bundled under the SIL Open Font License (`fonts/OFL-PixelifySans.txt`).
-pub const PIXEL: &str = "Pixelify Sans";
+/// Authentic Minecraft pixel typeface: Monocraft v4.2.1, bundled under the SIL Open Font License
+/// 1.1 (`fonts/OFL-Monocraft.txt`).
+pub const MINECRAFT: &str = "Monocraft";
+
+/// The launcher's and the website's pixel display face: Monocraft (SIL OFL 1.1,
+/// `fonts/OFL-Monocraft.txt`).
+pub const PIXEL: &str = "Monocraft";
 
 /// The bundled font files.
 pub mod fonts {
@@ -25,9 +29,14 @@ pub mod fonts {
     pub const GEIST_MEDIUM: &[u8] = include_bytes!("../fonts/Geist-Medium.ttf");
     pub const GEIST_SEMIBOLD: &[u8] = include_bytes!("../fonts/Geist-SemiBold.ttf");
     pub const GEIST_MONO: &[u8] = include_bytes!("../fonts/GeistMono-Regular.ttf");
-    pub const PIXEL_MEDIUM: &[u8] = include_bytes!("../fonts/PixelifySans-Medium.ttf");
-    pub const PIXEL_SEMIBOLD: &[u8] = include_bytes!("../fonts/PixelifySans-SemiBold.ttf");
-    pub const PIXEL_BOLD: &[u8] = include_bytes!("../fonts/PixelifySans-Bold.ttf");
+    /// Authentic Minecraft pixel typeface: Monocraft v4.2.1 (SIL OFL 1.1, `fonts/OFL-Monocraft.txt`).
+    pub const MINECRAFT_REGULAR: &[u8] = include_bytes!("../fonts/Monocraft.ttf");
+    pub const MINECRAFT_SEMIBOLD: &[u8] = include_bytes!("../fonts/Monocraft-SemiBold.ttf");
+    pub const MINECRAFT_BOLD: &[u8] = include_bytes!("../fonts/Monocraft-Bold.ttf");
+    /// Pixel UI faces aliased to Monocraft for crisp, readable Minecraft typography.
+    pub const PIXEL_MEDIUM: &[u8] = MINECRAFT_REGULAR;
+    pub const PIXEL_SEMIBOLD: &[u8] = MINECRAFT_SEMIBOLD;
+    pub const PIXEL_BOLD: &[u8] = MINECRAFT_BOLD;
     /// [`crate::night`]'s faces, cut from upstream's variable font by `tools/bake_bricolage.py`.
     pub const BRICOLAGE_REGULAR: &[u8] = include_bytes!("../fonts/BricolageGrotesque-Regular.ttf");
     pub const BRICOLAGE_MEDIUM: &[u8] = include_bytes!("../fonts/BricolageGrotesque-Medium.ttf");
@@ -791,6 +800,21 @@ mod tests {
     fn contrast_matches_known_values() {
         assert!((contrast(0x000000, 0xffffff) - 21.).abs() < 0.01);
         assert!((contrast(0x777777, 0xffffff) - 4.48).abs() < 0.01);
+    }
+
+    #[test]
+    fn minecraft_monocraft_fonts_are_valid_ttf() {
+        for font in [
+            fonts::MINECRAFT_REGULAR,
+            fonts::MINECRAFT_SEMIBOLD,
+            fonts::MINECRAFT_BOLD,
+            fonts::PIXEL_MEDIUM,
+            fonts::PIXEL_SEMIBOLD,
+            fonts::PIXEL_BOLD,
+        ] {
+            assert!(font.len() > 50_000, "bundled Monocraft font unexpectedly small");
+            assert_eq!(&font[..4], b"\x00\x01\x00\x00", "expected TrueType sfnt header");
+        }
     }
 
     #[test]

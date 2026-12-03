@@ -103,6 +103,10 @@ pub(super) struct ModsState {
     /// Playing at the last frame, for `mod_input_frame`.
     #[cfg(feature = "mods")]
     pub(super) playing: bool,
+    /// Cached `(bound_key_token, display_label)` for `MAPPINGS` to avoid per-frame
+    /// translation and string formatting in `mod_snapshot_with`.
+    #[cfg(feature = "mods")]
+    mapping_labels: Vec<(String, String)>,
 }
 
 /// The mappings `input.mapping` answers for, with the default key their
@@ -985,15 +989,31 @@ impl Game<'_> {
         let (cps, mouse) = self.mouse_reading();
         // The movement and click mappings, as the keystroke overlay reads them:
         // keys by the default key their binding is translated to.
+        if self.mods.mapping_labels.len() != MAPPINGS.len() {
+            self.mods.mapping_labels = MAPPINGS
+                .iter()
+                .map(|&(name, _)| {
+                    let bound = self.settings.keys.get(name);
+                    (bound.to_owned(), keybinds::display_name(bound).plain())
+                })
+                .collect();
+        }
         let mappings = MAPPINGS
             .iter()
-            .map(|&(name, key)| {
-                let label = keybinds::display_name(self.settings.keys.get(name)).plain();
+            .enumerate()
+            .map(|(i, &(name, key))| {
+                let bound = self.settings.keys.get(name);
+                let cached = &mut self.mods.mapping_labels[i];
+                if cached.0 != bound {
+                    cached.0.clear();
+                    cached.0.push_str(bound);
+                    cached.1 = keybinds::display_name(bound).plain();
+                }
                 let down = match key {
                     Some(k) => self.keys.contains(&k),
                     None => mouse[usize::from(name == "key.use")],
                 };
-                (name, label, down)
+                (name, cached.1.clone(), down)
             })
             .collect();
         if self.mods.font_widths.is_empty() {
@@ -1309,12 +1329,26 @@ impl Game<'_> {
             if self.debug && corner == Corner::TopLeft {
                 continue;
             }
-            let lines: Vec<(&str, u32)> = panel
-                .lines
-                .iter()
-                .map(|l| (l.text.as_str(), l.color))
-                .collect();
-            extras_hud::draw_lines(batch, &self.gui.atlas, corners, corner, &lines);
+            if panel.lines.len() <= 32 {
+                let mut stack = [("", 0u32); 32];
+                for (dst, l) in stack.iter_mut().zip(panel.lines.iter()) {
+                    *dst = (l.text.as_str(), l.color);
+                }
+                extras_hud::draw_lines(
+                    batch,
+                    &self.gui.atlas,
+                    corners,
+                    corner,
+                    &stack[..panel.lines.len()],
+                );
+            } else {
+                let lines: Vec<(&str, u32)> = panel
+                    .lines
+                    .iter()
+                    .map(|l| (l.text.as_str(), l.color))
+                    .collect();
+                extras_hud::draw_lines(batch, &self.gui.atlas, corners, corner, &lines);
+            }
         }
         // Capability `render`'s corner panels, placed the same way.
         for panel in self.mods.mods.corner_panels() {

@@ -89,13 +89,12 @@ impl Game<'_> {
     pub(super) fn frame_fog(
         &self,
         camera: glam::DVec3,
+        forward: [f64; 3],
+        fog_type: FogType,
         sky: &horizon_client::environment::Sky,
         biome: u16,
         water_fog_color: [f32; 3],
     ) -> FogData {
-        let forward = self.forward();
-        let at = [camera.x, camera.y, camera.z];
-        let fog_type = fog_type(&self.world, self.res.facts(), at, forward);
         let (rain, thunder) = if self.dim == Dim::Overworld {
             self.world.weather.levels(self.clock.fraction() as f32)
         } else {
@@ -175,20 +174,13 @@ impl Game<'_> {
     /// `SkyRenderer.shouldRenderDarkDisc`: eye below the horizon and not under
     /// water. `ClientLevelData.getHorizonHeight`: the bottom of a flat world,
     /// otherwise y 63.
-    pub(super) fn dark_disc(&self, camera: glam::DVec3) -> bool {
+    pub(super) fn dark_disc(&self, camera: glam::DVec3, camera_fog_type: FogType) -> bool {
         let horizon = if self.level_flat() {
             f64::from(self.level_min_y())
         } else {
             63.0
         };
-        self.dim == Dim::Overworld
-            && camera.y < horizon
-            && fog_type(
-                &self.world,
-                self.res.facts(),
-                [camera.x, camera.y, camera.z],
-                self.forward(),
-            ) != FogType::Water
+        self.dim == Dim::Overworld && camera.y < horizon && camera_fog_type != FogType::Water
     }
     /// `ScreenEffectRenderer` + `Hud` camera overlays for this frame.
     /// `scale` is the player's `LivingEntity.getScale`.
@@ -235,6 +227,11 @@ impl Game<'_> {
             // The height spread is `0.1F * getScale()`: a tiny player's eye is
             // closer to the ground than 0.05.
             let width = p.dimensions.width;
+            let chunks = &self.world.chunks;
+            let air = self.world.air;
+            let mut last_chunk: Option<((i32, i32), Option<&horizon_client::chunk::Chunk>)> = None;
+            let mut tested: [Option<[i32; 3]>; 8] = [None; 8];
+            let mut tested_len = 0usize;
             for i in 0..8 {
                 let t = [
                     p.position.x + f64::from(((i & 1) as f32 - 0.5) * width * 0.8),
@@ -248,7 +245,21 @@ impl Game<'_> {
                     t[1].floor() as i32,
                     t[2].floor() as i32,
                 ];
-                let state = self.world.block(pos[0], pos[1], pos[2]);
+                if tested[..tested_len].iter().any(|p| *p == Some(pos)) {
+                    continue;
+                }
+                tested[tested_len] = Some(pos);
+                tested_len += 1;
+                let key = (pos[0] >> 4, pos[2] >> 4);
+                let chunk = match last_chunk {
+                    Some((k, c)) if k == key => c,
+                    _ => {
+                        let c = chunks.get(&key).map(|c| c.as_ref());
+                        last_chunk = Some((key, c));
+                        c
+                    }
+                };
+                let state = chunk.map_or(air, |c| c.block(pos[0] & 15, pos[1], pos[2] & 15));
                 if self.res.facts().get(state).render_shape
                     != horizon_client::blocks::RenderShape::Invisible
                     && self.state_view_blocking(state, pos, near_plane)
@@ -421,7 +432,10 @@ impl Game<'_> {
             thundering,
             ultrawarm: self.dim == Dim::Nether,
         };
-        if let Some(e) = eye {
+        let skip_ambient_spawns = cfg!(target_os = "android") && self.catchup_tick;
+        if !skip_ambient_spawns
+            && let Some(e) = eye
+        {
             let block = [
                 e[0].floor() as i32,
                 e[1].floor() as i32,
@@ -520,7 +534,9 @@ impl Game<'_> {
                 }
             }
         }
-        if let Some(r) = &self.renderer {
+        if !skip_ambient_spawns
+            && let Some(r) = &self.renderer
+        {
             campfire_particles(
                 self.res.animate(),
                 &mut self.particles,

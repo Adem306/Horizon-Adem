@@ -518,8 +518,6 @@ struct Pass {
     samplers: Vec<Binding>,
     /// (location, buffer) of each output that reaches a buffer.
     writes: Vec<(u32, usize)>,
-    /// Bitmask of attachment locations (1 << location) that use hardware blending and require LoadOp::Load.
-    blends: u16,
     /// Buffers flipped after the pass.
     flip: u16,
     /// Buffers sampled, for the bind group cache key.
@@ -1594,7 +1592,6 @@ fn build_pass(
     let max_attachments = device.limits().max_color_attachments.clamp(1, 8) as usize;
     let mut targets = Vec::new();
     let mut writes = Vec::new();
-    let mut blends = 0u16;
     for &location in &interface.outputs {
         let l = location as usize;
         if l >= max_attachments {
@@ -1617,9 +1614,6 @@ fn build_pass(
                     .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE)
             {
                 t.blend = Some(blend_state(b));
-                if l < 16 {
-                    blends |= 1 << l;
-                }
             }
             targets[l] = state;
             writes.push((location, buffer as usize));
@@ -1849,7 +1843,6 @@ fn build_pass(
         layout,
         samplers,
         writes,
-        blends,
         flip,
         shadow_reads,
         written,
@@ -2002,7 +1995,6 @@ fn build_compute(
         layout,
         samplers,
         writes: Vec::new(),
-        blends: 0,
         flip: 0,
         copies: written & reads | before_colors,
         reads: reads | written,
@@ -2030,7 +2022,7 @@ fn build_compute(
 
 impl PackPost {
     /// Builds the pipelines of `post` for a screen of `screen` format.
-    pub fn new(
+    pub(super) fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         adapter: &wgpu::Adapter,
@@ -3503,7 +3495,7 @@ impl PackPost {
     }
 
     /// The clouds to draw this frame (`None`: none).
-    pub fn set_clouds(&mut self, clouds: Option<Clouds>) {
+    pub(super) fn set_clouds(&mut self, clouds: Option<Clouds>) {
         self.cloud_draw = clouds.filter(|c| c.quads > 0);
     }
 
@@ -3589,7 +3581,7 @@ impl PackPost {
     }
 
     /// The rain and snow to draw this frame (`None`: none).
-    pub fn set_weather(&mut self, weather: Option<Weather>) {
+    pub(super) fn set_weather(&mut self, weather: Option<Weather>) {
         self.weather_draw = weather;
     }
 
@@ -3620,7 +3612,7 @@ impl PackPost {
     }
 
     /// What the shadow camera draws of the terrain this frame, when the pack draws it.
-    pub fn shadow_view(&self, frame: &super::Frame) -> Option<ShadowView> {
+    pub(super) fn shadow_view(&self, frame: &super::Frame) -> Option<ShadowView> {
         self.shadow_targets.as_ref()?;
         if self.shadow_terrain.is_none() && self.shadow_water.is_none() {
             return None;
@@ -4125,7 +4117,7 @@ impl PackPost {
     /// Runs the pack over the world drawn into `world` (colour) and `world_depth`, then draws
     /// the result onto `screen`.
     #[allow(clippy::too_many_arguments)]
-    pub fn run(
+    pub(super) fn run(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,

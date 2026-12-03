@@ -892,7 +892,7 @@ impl Game<'_> {
         let mut died = std::mem::take(&mut self.died);
         let ticking = self.entity_ticking_area();
         // With guests on, each mob sees its nearest player (game/lan_mobs.rs).
-        let guests = self.lan_guest_views();
+        let mut guests = self.lan_guest_views();
         let players = self.level_players();
         let mut bindings = match self.lan.as_mut() {
             Some(host) if !guests.is_empty() => std::mem::take(&mut host.mob_players),
@@ -934,60 +934,120 @@ impl Game<'_> {
                 .iter()
                 .map(super::boat_leads::boat_state)
                 .collect();
-            let base = self.mob_world_base(&[]);
-            let path_changes = horizon_client::mobs::collision_changes(&base, &path_writes);
+            let mut base = self.mob_world_base(&[]);
+            let path_changes = if path_writes.is_empty() {
+                Vec::new()
+            } else {
+                horizon_client::mobs::collision_changes(&base, &path_writes)
+            };
+            // Move `player` and `teams` out of `base` once per tick so singleplayer
+            // (both in-frame and integrated server with 1 guest) never clones
+            // `MobWorld` / `PlayerView` or bumps `Arc<Teams>` per mob.
+            let mut host_player = base.player.take();
+            let mut single_guest = if host_player.is_none() && guests.len() == 1 {
+                guests.pop().map(|(conn, view)| (conn, Some(view)))
+            } else {
+                None
+            };
+            let shared_teams = base.teams;
             // Each mob keeps its snapshot slot all tick; the first slot of an
             // id answers, as a scan would.
-            let mut index = horizon_client::fast_hash::FxHashMap::<u32, u32>::default();
+            let mut index = horizon_client::fast_hash::FxHashMap::<u32, u32>::with_capacity_and_hasher(
+                snapshot.len(),
+                Default::default(),
+            );
             for (i, s) in snapshot.iter().enumerate() {
                 index.entry(s.id).or_insert(i as u32);
             }
             for i in 0..mobs.len() {
-                let mut w = MobWorld {
-                    others: &snapshot,
-                    others_grid: Some(&grid),
-                    others_index: Some(&index),
-                    ..base.clone()
-                };
                 let m = &mut mobs[i];
-                // getCurrentDifficultyAt(blockPosition()): the mob's own chunk,
-                // not the local player's (a server thread has no player).
-                w.difficulty = self.local_difficulty([m.position.x, m.position.y, m.position.z]);
-                w.nearest_player = super::natural_spawning::nearest_player(
-                    &players,
-                    m.position.x,
-                    m.position.y,
-                    m.position.z,
-                )
-                .map(|p| p.position);
-                let seen_guest = if guests.is_empty() {
-                    None
-                } else {
-                    let bound = bindings.get(&m.id).copied();
-                    let conn = super::lan_mobs::player_for(m, w.player.as_ref(), &guests, bound);
-                    match conn {
-                        Some(conn) => {
-                            bindings.insert(m.id, conn);
-                            w.player = guests.iter().find(|g| g.0 == conn).map(|g| g.1.clone());
-                        }
-                        None => {
-                            bindings.remove(&m.id);
-                        }
-                    }
-                    conn
-                };
-                if !w
-                    .world
-                    .loaded(m.position.x.floor() as i32, m.position.z.floor() as i32)
-                {
+                let (mx, mz) = (m.position.x.floor() as i32, m.position.z.floor() as i32);
+                if !base.world.loaded(mx, mz) {
                     keep.push(!m.hostile() || m.persistent);
                     continue;
                 }
+                // Resolve which PlayerView this mob sees without cloning in singleplayer.
+                let (seen_guest, moved_host, moved_single_guest, mob_player) =
+                    if let Some((conn, view_slot)) = single_guest.as_mut() {
+                        let conn = *conn;
+                        bindings.insert(m.id, conn);
+                        (Some(conn), false, true, view_slot.take())
+                    } else if guests.is_empty() {
+                        (None, true, false, host_player.take())
+                    } else {
+                        let bound = bindings.get(&m.id).copied();
+                        let conn =
+                            super::lan_mobs::player_for(m, host_player.as_ref(), &guests, bound);
+                        match conn {
+                            Some(conn) => {
+                                bindings.insert(m.id, conn);
+                                let cloned =
+                                    guests.iter().find(|g| g.0 == conn).map(|g| g.1.clone());
+                                (Some(conn), false, false, cloned)
+                            }
+                            None => {
+                                bindings.remove(&m.id);
+                                (None, true, false, host_player.take())
+                            }
+                        }
+                    };
+                let w = MobWorld {
+                    world: base.world,
+                    registry: base.registry,
+                    facts: base.facts,
+                    fluid_tables: base.fluid_tables,
+                    movement: base.movement,
+                    collision: base.collision,
+                    data: base.data,
+                    player: mob_player,
+                    nearest_player: super::natural_spawning::nearest_player(
+                        &players,
+                        m.position.x,
+                        m.position.y,
+                        m.position.z,
+                    )
+                    .map(|p| p.position),
+                    others: &snapshot,
+                    leash_boats: base.leash_boats,
+                    others_grid: Some(&grid),
+                    others_index: Some(&index),
+                    daylight: base.daylight,
+                    monsters_burn: base.monsters_burn,
+                    game_time: base.game_time,
+                    day_time: base.day_time,
+                    raining: base.raining,
+                    thundering: base.thundering,
+                    nether: base.nether,
+                    block_tags: base.block_tags,
+                    biomes: base.biomes,
+                    mob_griefing: base.mob_griefing,
+                    universal_anger: base.universal_anger,
+                    mob_drops: base.mob_drops,
+                    max_entity_cramming: base.max_entity_cramming,
+                    // getCurrentDifficultyAt(blockPosition()): the mob's own chunk,
+                    // not the local player's (a server thread has no player).
+                    difficulty: self.local_difficulty([m.position.x, m.position.y, m.position.z]),
+                    end: base.end,
+                    world_seed: base.world_seed,
+                    sea_level: base.sea_level,
+                    teams: Arc::clone(&shared_teams),
+                    items: base.items,
+                    lid_openers: base.lid_openers,
+                    mod_effects: base.mod_effects,
+                };
                 // ServerLevel.tick: every loaded entity checks despawning, but
                 // only those in entity-ticking chunks (within the simulation
                 // distance) tick.
-                if !ticking(m.position.x.floor() as i32, m.position.z.floor() as i32) {
+                if !ticking(mx, mz) {
                     let kept = horizon_client::mobs::ai::despawn_check(m, &w);
+                    let player = w.player;
+                    if moved_host {
+                        host_player = player;
+                    } else if moved_single_guest
+                        && let Some((_, view_slot)) = single_guest.as_mut()
+                    {
+                        *view_slot = player;
+                    }
                     if !kept {
                         died.remove(&m.id);
                         snapshot[i].alive = false;
@@ -999,6 +1059,14 @@ impl Game<'_> {
                 horizon_client::mobs::blocks_changed(m, &path_changes);
                 let from = events.len();
                 let kept = m.tick(&w, &mut scratch, &mut events);
+                let player = w.player;
+                if moved_host {
+                    host_player = player;
+                } else if moved_single_guest
+                    && let Some((_, view_slot)) = single_guest.as_mut()
+                {
+                    *view_slot = player;
+                }
                 // A killed mob's body is removed: its effects that act on
                 // death run (`LivingEntity.remove` with KILLED).
                 if !kept && !m.alive() && !m.removed && !m.extra.effects.is_empty() {
@@ -1047,6 +1115,9 @@ impl Game<'_> {
                 snapshot[i].alive &= kept;
                 grid.update(i, snapshot[i].bounds);
                 horizon_client::mobs::apply_brain_events(&mut mobs, &mut events, from);
+            }
+            if let Some((conn, Some(view))) = single_guest {
+                guests.push((conn, view));
             }
             let mut flags = keep.into_iter();
             mobs.retain(|_| flags.next().unwrap_or(true));

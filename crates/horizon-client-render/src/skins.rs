@@ -571,13 +571,17 @@ fn resample_64(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `MinecraftProfileTexture.getHash`: the base name of the URL's path.
-pub fn texture_hash(url: &str) -> Option<String> {
+fn texture_hash_str(url: &str) -> Option<&str> {
     let rest = url.split_once("://")?.1;
     let path = &rest[rest.find('/').unwrap_or(rest.len())..];
     let path = &path[..path.find(['?', '#']).unwrap_or(path.len())];
     let name = &path[path.rfind(['/', '\\']).map_or(0, |i| i + 1)..];
-    Some(name[..name.rfind('.').unwrap_or(name.len())].to_owned())
+    Some(&name[..name.rfind('.').unwrap_or(name.len())])
+}
+
+/// `MinecraftProfileTexture.getHash`: the base name of the URL's path.
+pub fn texture_hash(url: &str) -> Option<String> {
+    texture_hash_str(url).map(str::to_owned)
 }
 
 /// `SkinManager.TextureCache.registerTexture`: the texture id of a skin,
@@ -590,11 +594,26 @@ pub fn cape_location(hash: &str) -> String {
     location("capes/", hash)
 }
 fn location(prefix: &str, hash: &str) -> String {
-    let units: Vec<u8> = hash.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let digest = sha1(&units);
-    let mut out = String::from(prefix);
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let digest = if hash.len() <= 128 {
+        let mut buf = [0u8; 256];
+        let mut n = 0usize;
+        for u in hash.encode_utf16() {
+            let [lo, hi] = u.to_le_bytes();
+            buf[n] = lo;
+            buf[n + 1] = hi;
+            n += 2;
+        }
+        sha1(&buf[..n])
+    } else {
+        let units: Vec<u8> = hash.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        sha1(&units)
+    };
+    let mut out = String::with_capacity(prefix.len() + 40);
+    out.push_str(prefix);
     for b in digest {
-        out.push_str(&format!("{b:02x}"));
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0xf) as usize] as char);
     }
     out
 }
@@ -715,7 +734,7 @@ pub fn lookup(
 /// be fetched fails, and the player keeps their default skin.
 pub struct Downloader {
     root: std::path::PathBuf,
-    states: std::collections::HashMap<(Kind, String), Download>,
+    states: [std::collections::HashMap<String, Download>; 3],
     done: std::sync::mpsc::Receiver<((Kind, String), Option<Vec<u8>>)>,
     send: std::sync::mpsc::Sender<((Kind, String), Option<Vec<u8>>)>,
     ready: Vec<(String, Vec<u8>)>,
@@ -804,16 +823,17 @@ impl Downloader {
                 }
                 None => Download::Failed,
             };
-            self.states.insert(key, state);
+            self.states[key.0 as usize].insert(key.1, state);
         }
-        let Some(hash) = texture_hash(url) else {
+        let Some(hash) = texture_hash_str(url) else {
             return Download::Failed;
         };
-        let key = (kind, hash);
-        if let Some(state) = self.states.get(&key) {
+        if let Some(state) = self.states[kind as usize].get(hash) {
             return *state;
         }
-        self.states.insert(key.clone(), Download::Pending);
+        let hash = hash.to_owned();
+        self.states[kind as usize].insert(hash.clone(), Download::Pending);
+        let key = (kind, hash);
         let digest: String = skin_location(&key.1)["skins/".len()..].to_owned();
         let file = self
             .root
@@ -925,6 +945,8 @@ pub struct SkinSlots {
     capacity: usize,
     /// Stored locations and their slot, the least recently drawn first.
     slots: Vec<(String, usize)>,
+    /// Reusable scratch buffer for in-place LRU partitioning in `next_frame`.
+    scratch: Vec<(String, usize)>,
     /// Drawn in the last frame, or stored since: kept from eviction.
     kept: std::collections::HashSet<String>,
 }
@@ -933,6 +955,7 @@ impl SkinSlots {
         Self {
             capacity,
             slots: Vec::new(),
+            scratch: Vec::new(),
             kept: Default::default(),
         }
     }
@@ -940,6 +963,7 @@ impl SkinSlots {
     /// so no skin counts as stored and each uploads again.
     pub fn forget(&mut self) {
         self.slots.clear();
+        self.scratch.clear();
         self.kept.clear();
     }
     /// Whether `location` is in a slot.
@@ -950,11 +974,23 @@ impl SkinSlots {
     /// (`Downloader::take_drawn`) become the most recently drawn, and keep
     /// their slots through this frame's `place`s.
     pub fn next_frame(&mut self, drawn: std::collections::HashSet<String>) {
-        let (recent, old): (Vec<_>, Vec<_>) = std::mem::take(&mut self.slots)
-            .into_iter()
-            .partition(|(l, _)| drawn.contains(l));
-        self.slots = old;
-        self.slots.extend(recent);
+        if !drawn.is_empty() && !self.slots.is_empty() {
+            self.scratch.clear();
+            let mut write = 0;
+            for read in 0..self.slots.len() {
+                if drawn.contains(&self.slots[read].0) {
+                    let item = std::mem::take(&mut self.slots[read]);
+                    self.scratch.push(item);
+                } else {
+                    if write != read {
+                        self.slots.swap(write, read);
+                    }
+                    write += 1;
+                }
+            }
+            self.slots.truncate(write);
+            self.slots.append(&mut self.scratch);
+        }
         self.kept = drawn;
     }
     /// A slot for `location`: its own, a free one, else the least recently

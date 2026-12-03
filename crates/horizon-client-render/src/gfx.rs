@@ -131,6 +131,41 @@ pub fn outline_vertices(edges: &[[f64; 6]], camera: glam::DVec3) -> Vec<[f32; 6]
         .collect()
 }
 
+/// Writes camera-relative block outline line instances into a reusable scratch buffer,
+/// avoiding per-frame `Vec` allocations for both the intermediate vertices and final lines.
+fn fill_outline_lines(
+    out: &mut Vec<[f32; 8]>,
+    edges: &[[f64; 6]],
+    camera: glam::DVec3,
+    width: f32,
+    high_contrast: bool,
+) {
+    let cam = camera.to_array();
+    out.clear();
+    out.reserve(edges.len() * if high_contrast { 2 } else { 1 });
+    let mut push_stroke = |color: u32, stroke_width: f32| {
+        let color_bits = f32::from_bits(color);
+        for e in edges {
+            out.push([
+                (e[0] - cam[0]) as f32,
+                (e[1] - cam[1]) as f32,
+                (e[2] - cam[2]) as f32,
+                (e[3] - cam[0]) as f32,
+                (e[4] - cam[1]) as f32,
+                (e[5] - cam[2]) as f32,
+                color_bits,
+                stroke_width,
+            ]);
+        }
+    };
+    if high_contrast {
+        push_stroke(0xff00_0000, 7.0);
+        push_stroke(0xff57_ffe1, width);
+    } else {
+        push_stroke(0x6600_0000, width);
+    }
+}
+
 /// Whether the renderer should initialize its GPU occlusion pass.
 ///
 /// Software adapters spend more time running the culling pass than drawing
@@ -859,6 +894,12 @@ pub struct Renderer {
     visible_lods: Vec<lod::Visible>,
     /// The sections a shader pack's shadow camera sees (`pack_post::ShadowView`).
     shadow_visible: Vec<resident::Visible>,
+    shadow_boxed: Vec<resident::Visible>,
+    shadow_seen: crate::fast_hash::FxHashSet<SectionKey>,
+    shadow_translucent: Vec<(u64, [u32; 5], (u32, Option<u32>))>,
+    lod_leaving_columns: crate::fast_hash::FxHashSet<(i32, i32)>,
+    line_scratch: Vec<[f32; 8]>,
+    screen_vertices: Vec<crate::screen_effects::ScreenVertex>,
     translucent_draws: Vec<(u64, usize, [u32; 5], (u32, Option<u32>))>,
     origins: Vec<[f32; 4]>,
     /// `DrawIndexedIndirectArgs` words: index count, instance count, first
@@ -1394,17 +1435,17 @@ pub(crate) fn is_powervr_adapter(name: &str, vendor: u32, driver: &str) -> bool 
         || driver.contains("pvr")
 }
 
-/// Mobile GPUs that need conservative feature/limit clamping (PowerVR, Mali-G52/G51/G31/T-series, Unisoc).
+/// Legacy mobile GPUs that need conservative feature/limit clamping (PowerVR Rogue/GE8xxx/IMG,
+/// Utgard/Midgard Mali-400/450/T-series, Unisoc/Spreadtrum). Capable Vulkan 1.1+ mobile GPUs
+/// (Mali-G52/G57/G68/G76/G77/G78, Adreno) are NOT clamped so they retain full native Vulkan
+/// limits, alignment, GPU batching, and indirect multi-draw.
 pub(crate) fn is_conservative_mobile_adapter(name: &str, vendor: u32, driver: &str) -> bool {
     if is_powervr_adapter(name, vendor, driver) {
         return true;
     }
     let name = name.to_ascii_lowercase();
     let driver = driver.to_ascii_lowercase();
-    name.contains("mali-g52")
-        || name.contains("mali-g51")
-        || name.contains("mali-g31")
-        || name.contains("mali-t")
+    name.contains("mali-t")
         || name.contains("mali-400")
         || name.contains("mali-450")
         || name.contains("unisoc")
@@ -1415,7 +1456,9 @@ pub(crate) fn is_conservative_mobile_adapter(name: &str, vendor: u32, driver: &s
 }
 
 /// Computes the requested device features for an adapter, clamping optional extensions off
-/// on compatibility mode, conservative mobile GPUs (PowerVR, Mali-G52, Unisoc), and mobile GLES 3.0.
+/// on compatibility mode, legacy conservative mobile GPUs (PowerVR, Mali-400/450/T, Unisoc),
+/// and mobile GLES 3.0, while keeping `INDIRECT_FIRST_INSTANCE` and shader features on
+/// capable Vulkan 1.1+ mobile GPUs (Mali-G52/G57/G68/G76, Adreno).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn requested_device_features(
     adapter_features: wgpu::Features,
@@ -1443,8 +1486,9 @@ pub(crate) fn requested_device_features(
     let desktop_only = if mobile {
         wgpu::Features::empty()
     } else {
-        wgpu::Features::INDIRECT_FIRST_INSTANCE | wgpu::Features::MAPPABLE_PRIMARY_BUFFERS
+        wgpu::Features::MAPPABLE_PRIMARY_BUFFERS
     };
+    let indirect = wgpu::Features::INDIRECT_FIRST_INSTANCE;
     let shader_pack = wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
         | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
         | wgpu::Features::RG11B10UFLOAT_RENDERABLE
@@ -1452,7 +1496,33 @@ pub(crate) fn requested_device_features(
         | wgpu::Features::VERTEX_WRITABLE_STORAGE
         | wgpu::Features::CLEAR_TEXTURE
         | wgpu::Features::TEXTURE_ATOMIC;
-    timer | cull | oit_features | (adapter_features & (desktop_only | shader_pack))
+    timer | cull | oit_features | (adapter_features & (desktop_only | indirect | shader_pack))
+}
+
+/// Whether terrain section draws should batch via `multi_draw_indexed_indirect`.
+/// On desktop, enabled whenever the device supports `INDIRECT_FIRST_INSTANCE` and
+/// `INDIRECT_EXECUTION`. On Android, enabled on capable Vulkan 1.1+ GPUs (e.g.
+/// Mali-G52/G57/G68/G76, Adreno) when `gpu_batching` is on and neither compatibility
+/// mode, conservative legacy-GPU clamping, nor GLES is active.
+pub(crate) fn multi_draw_enabled(
+    device_features: wgpu::Features,
+    downlevel_flags: wgpu::DownlevelFlags,
+    mobile: bool,
+    gpu_batching: bool,
+    compatibility: bool,
+    conservative_mobile: bool,
+    gl: bool,
+) -> bool {
+    let hardware_ready = device_features.contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
+        && downlevel_flags.contains(wgpu::DownlevelFlags::INDIRECT_EXECUTION);
+    if !hardware_ready {
+        return false;
+    }
+    if mobile {
+        gpu_batching && !compatibility && !conservative_mobile && !gl
+    } else {
+        true
+    }
 }
 
 /// Strictly clamps downlevel/compatibility limits against `adapter_limits` so `request_device`
@@ -3963,14 +4033,15 @@ impl Renderer {
             .get_downlevel_capabilities()
             .flags
             .contains(wgpu::DownlevelFlags::BASE_VERTEX);
-        let multi_draw = !cfg!(target_os = "android")
-            && device
-                .features()
-                .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
-            && adapter
-                .get_downlevel_capabilities()
-                .flags
-                .contains(wgpu::DownlevelFlags::INDIRECT_EXECUTION);
+        let multi_draw = multi_draw_enabled(
+            device.features(),
+            adapter.get_downlevel_capabilities().flags,
+            cfg!(target_os = "android"),
+            crate::android_runtime::gpu_batching(),
+            crate::android_runtime::compatibility(),
+            is_conservative_mobile_adapter(&info.name, info.vendor, &info.driver),
+            info.backend == wgpu::Backend::Gl,
+        );
         // Without indirect draws (OpenGL before 4.0 without indirect execution, or
         // before 4.2 + GL_ARB_shader_draw_parameters without indirect first instance)
         // even creating an indirect buffer fails; one draw per section reads
@@ -4200,6 +4271,12 @@ impl Renderer {
             visible: Vec::new(),
             visible_lods: Vec::new(),
             shadow_visible: Vec::new(),
+            shadow_boxed: Vec::new(),
+            shadow_seen: Default::default(),
+            shadow_translucent: Vec::new(),
+            lod_leaving_columns: Default::default(),
+            line_scratch: Vec::new(),
+            screen_vertices: Vec::new(),
             translucent_draws: Vec::new(),
             origins: Vec::new(),
             draws: Vec::new(),
@@ -5278,6 +5355,7 @@ impl Renderer {
     ) {
         let (draws, pages) = (&self.draws[..], &self.draw_pages[..]);
         let (mut i, end) = (first as usize, (first + count) as usize);
+        let mut bound_index_page: Option<Option<u32>> = None;
         while i < end {
             let (page, index_page) = pages[i];
             let run = pages[i..end]
@@ -5285,8 +5363,11 @@ impl Renderer {
                 .take_while(|&&p| p == (page, index_page))
                 .count();
             pass.set_vertex_buffer(0, self.arena.buffer(page).slice(..));
-            let indices = index_page.map_or(&self.indices, |p| self.sorted_indices.buffer(p));
-            pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+            if bound_index_page != Some(index_page) {
+                let indices = index_page.map_or(&self.indices, |p| self.sorted_indices.buffer(p));
+                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+                bound_index_page = Some(index_page);
+            }
             if !self.base_vertex {
                 // GLES 3.0 lacks base-vertex draws. Rebase the bound attribute
                 // stream instead, keeping section-local indices and instance origins.
@@ -5336,7 +5417,13 @@ impl Renderer {
     /// keeps the terrain in video memory.
     fn compact_arena(&mut self) {
         // Copied per frame: a page empties over a few frames, with no hitch.
-        const BUDGET: u64 = 32 << 20;
+        // Mobile GPUs share LPDDR bandwidth with smaller 8-32 MiB arena pages,
+        // so cap per-frame compaction to avoid stalls while walking between chunks.
+        const BUDGET: u64 = if cfg!(target_os = "android") {
+            4 << 20
+        } else {
+            32 << 20
+        };
         if self.arena.closing().is_none()
             && let Some(page) = self.arena.sparsest()
         {
@@ -6409,7 +6496,9 @@ impl Renderer {
                 #[cfg(target_os = "android")]
                 let reconfigure = {
                     let p = self.window.outer_size();
-                    [f.texture.width(), f.texture.height()] != [p.width.max(1), p.height.max(1)]
+                    let max_dim = self.device.limits().max_texture_dimension_2d;
+                    clamped_surface_extent(p.width, p.height, max_dim)
+                        .is_some_and(|expected| [f.texture.width(), f.texture.height()] != expected)
                 };
                 #[cfg(not(target_os = "android"))]
                 let reconfigure = true;
@@ -6816,11 +6905,12 @@ impl Renderer {
         let cutout = &self.lod_cutout;
         // Sections fading out (`leave_section`) are past the render distance:
         // drawn there until they have, or they popped out at once.
-        let leaving: crate::fast_hash::FxHashSet<(i32, i32)> = self
-            .lod_leaving
-            .iter()
-            .map(|&((x, _, z), _)| (x, z))
-            .collect();
+        self.lod_leaving_columns.clear();
+        if !self.lod_leaving.is_empty() {
+            self.lod_leaving_columns
+                .extend(self.lod_leaving.iter().map(|&((x, _, z), _)| (x, z)));
+        }
+        let leaving = &self.lod_leaving_columns;
         let mut visible = std::mem::take(&mut self.visible);
         visible.clear();
         crate::spans::time("visibility", || {
@@ -6889,12 +6979,23 @@ impl Renderer {
                         &mut shadow_visible,
                     );
                 }
-                let mut boxed = Vec::new();
-                self.sections
-                    .visible(camera, radius, &light, |_| true, |_, _| false, &mut boxed);
-                let seen: std::collections::HashSet<_> =
-                    shadow_visible.iter().map(|s| s.key).collect();
-                shadow_visible.extend(boxed.into_iter().filter(|s| !seen.contains(&s.key)));
+                self.shadow_boxed.clear();
+                self.sections.visible(
+                    camera,
+                    radius,
+                    &light,
+                    |_| true,
+                    |_, _| false,
+                    &mut self.shadow_boxed,
+                );
+                self.shadow_seen.clear();
+                self.shadow_seen.extend(shadow_visible.iter().map(|s| s.key));
+                let seen = &self.shadow_seen;
+                shadow_visible.extend(
+                    self.shadow_boxed
+                        .drain(..)
+                        .filter(|s| !seen.contains(&s.key)),
+                );
             });
             // Nearest the light first, so the depth test rejects what lies under it.
             let light = v.light;
@@ -7291,7 +7392,7 @@ impl Renderer {
         // The shadow camera's sections after the camera's: quads that can face the light, then
         // translucent ones (in their last sorted order; depth decides there).
         let shadow_first = self.draws.len() as u32;
-        let mut shadow_translucent = Vec::new();
+        self.shadow_translucent.clear();
         self.shadow_runs.clear();
         if let Some(view) = &shadow_view {
             let base = self.drawn_sections;
@@ -7342,7 +7443,7 @@ impl Renderer {
                 self.shadow_runs.push(distance, s.page, before, len, [0; 3]);
                 if let Some((index_page, index_start)) = s.sorted_indices {
                     let start = s.start + u64::from(s.solid) * 4;
-                    shadow_translucent.push((
+                    self.shadow_translucent.push((
                         distance,
                         [
                             s.translucent * 6,
@@ -7360,7 +7461,7 @@ impl Renderer {
         self.shadow_runs
             .regroup(&mut self.draws, &mut self.draw_pages, shadow_first as usize);
         self.shadow_runs.clear();
-        for (distance, draw, pages) in shadow_translucent {
+        for (distance, draw, pages) in self.shadow_translucent.drain(..) {
             self.shadow_runs
                 .push(distance, pages.0, self.draws.len(), 1, [0; 3]);
             self.draws.push(draw);
@@ -7399,18 +7500,20 @@ impl Renderer {
                     mapped_at_creation: false,
                 });
             }
-            let all: Vec<[f32; 8]> = frame
-                .debug_lines
-                .iter()
-                .chain(frame.debug_lines_on_top)
-                .chain(frame.debug_crosshair)
-                .copied()
-                .collect();
+            self.line_scratch.clear();
+            self.line_scratch.extend(
+                frame
+                    .debug_lines
+                    .iter()
+                    .chain(frame.debug_lines_on_top)
+                    .chain(frame.debug_crosshair)
+                    .copied(),
+            );
             self.uploads.buffer(
                 &mut encoder,
                 &self.debug_line_buffer,
                 0,
-                bytemuck::cast_slice(&all),
+                bytemuck::cast_slice(&self.line_scratch),
             );
         }
         self.weather.prepare(
@@ -7424,26 +7527,20 @@ impl Renderer {
         if outline_edges > 0 {
             // The same per-line colour and pixel width layout as the gizmo lines. A high
             // contrast outline is two strokes: the black one first, the bright one after it.
-            let edges = outline_vertices(&frame.outline[..outline_edges], camera);
             let width = outline_width(self.config.width);
-            let stroke = |color: u32, width: f32| {
-                edges.iter().map(move |e| {
-                    let mut line = [0.0; 8];
-                    line[..6].copy_from_slice(e);
-                    line[6] = f32::from_bits(color);
-                    line[7] = width;
-                    line
-                })
-            };
-            let lines: Vec<[f32; 8]> = if frame.outline_high_contrast {
-                stroke(0xff00_0000, 7.0)
-                    .chain(stroke(0xff57_ffe1, width))
-                    .collect()
-            } else {
-                stroke(0x6600_0000, width).collect()
-            };
-            self.uploads
-                .buffer(&mut encoder, &self.outline, 0, bytemuck::cast_slice(&lines));
+            fill_outline_lines(
+                &mut self.line_scratch,
+                &frame.outline[..outline_edges],
+                camera,
+                width,
+                frame.outline_high_contrast,
+            );
+            self.uploads.buffer(
+                &mut encoder,
+                &self.outline,
+                0,
+                bytemuck::cast_slice(&self.line_scratch),
+            );
         }
         // While a shader pack draws entities, the runs of `entity_spans` its programs draw are
         // left out of Horizon's own entity draw.
@@ -7633,10 +7730,11 @@ impl Renderer {
         // Every upload before the frame's first pass: a pass ends wgpu-core's
         // command buffer, so copies between passes would need one more.
         if !frame.screen.is_empty() {
-            let vertices: Vec<crate::screen_effects::ScreenVertex> =
-                frame.screen.iter().flat_map(|q| q.vertices).collect();
-            if vertices.len() as u64 > self.screen_capacity {
-                self.screen_capacity = (vertices.len() as u64).next_power_of_two();
+            self.screen_vertices.clear();
+            self.screen_vertices
+                .extend(frame.screen.iter().flat_map(|q| q.vertices));
+            if self.screen_vertices.len() as u64 > self.screen_capacity {
+                self.screen_capacity = (self.screen_vertices.len() as u64).next_power_of_two();
                 self.screen_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("Screen effect vertices"),
                     size: self.screen_capacity
@@ -7649,7 +7747,7 @@ impl Renderer {
                 &mut encoder,
                 &self.screen_buffer,
                 0,
-                bytemuck::cast_slice(&vertices),
+                bytemuck::cast_slice(&self.screen_vertices),
             );
         }
         self.hud.prepare(
@@ -8413,50 +8511,76 @@ impl Renderer {
                     pass.draw(0..3, 0..1);
                 }
             }
+            // Bind `entity_group` and `entity_buffer` once across consecutive entity-group
+            // passes instead of ping-ponging descriptor set 0 back to `self.group` per draw.
+            let mut entity_group_bound = false;
+            let mut entity_vbo_bound = false;
             if entity_quads > 0 {
                 pass.set_pipeline(&self.entity_pipeline);
                 pass.set_bind_group(0, &self.entity_group, &[]);
                 pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                entity_group_bound = true;
+                entity_vbo_bound = true;
                 pass.draw_indexed(0..entity_quads * 6, 0, 0..1);
                 if self.hdr.is_some() {
                     pass.set_pipeline(&self.hdr_mark_pipeline);
                     pass.draw_indexed(0..entity_quads * 6, 0, 0..1);
                 }
-                pass.set_bind_group(0, &self.group, &[]);
             }
             if text_quads > 0 && !oit_on {
                 pass.set_pipeline(&self.text_polygon_offset_pipeline);
-                pass.set_bind_group(0, &self.entity_group, &[]);
-                pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                if !entity_group_bound {
+                    pass.set_bind_group(0, &self.entity_group, &[]);
+                    entity_group_bound = true;
+                }
+                if !entity_vbo_bound {
+                    pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                    entity_vbo_bound = true;
+                }
                 pass.draw_indexed(0..text_quads * 6, (entity_quads * 4) as i32, 0..1);
-                pass.set_bind_group(0, &self.group, &[]);
             }
             if translucent_item_quads > 0 && !oit_on {
                 pass.set_pipeline(&self.translucent_item_pipeline);
-                pass.set_bind_group(0, &self.entity_group, &[]);
-                pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                if !entity_group_bound {
+                    pass.set_bind_group(0, &self.entity_group, &[]);
+                    entity_group_bound = true;
+                }
+                if !entity_vbo_bound {
+                    pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                    entity_vbo_bound = true;
+                }
                 pass.draw_indexed(
                     0..translucent_item_quads * 6,
                     ((base_quads - translucent_item_quads) * 4) as i32,
                     0..1,
                 );
-                pass.set_bind_group(0, &self.group, &[]);
             }
             if crumbling_quads > 0 && !oit_on {
                 pass.set_pipeline(&self.crumbling_pipeline);
-                pass.set_bind_group(0, &self.entity_group, &[]);
-                pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                if !entity_group_bound {
+                    pass.set_bind_group(0, &self.entity_group, &[]);
+                    entity_group_bound = true;
+                }
+                if !entity_vbo_bound {
+                    pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                    entity_vbo_bound = true;
+                }
                 pass.draw_indexed(
                     0..crumbling_quads * 6,
                     ((entity_quads + text_quads) * 4) as i32,
                     0..1,
                 );
-                pass.set_bind_group(0, &self.group, &[]);
             }
             if shadow_quads > 0 && !oit_on {
                 pass.set_pipeline(&self.shadow_blob_pipeline);
-                pass.set_bind_group(0, &self.entity_group, &[]);
-                pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                if !entity_group_bound {
+                    pass.set_bind_group(0, &self.entity_group, &[]);
+                    entity_group_bound = true;
+                }
+                if !entity_vbo_bound {
+                    pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                    entity_vbo_bound = true;
+                }
                 pass.draw_indexed(
                     0..shadow_quads * 6,
                     ((base_quads
@@ -8466,36 +8590,49 @@ impl Renderer {
                         * 4) as i32,
                     0..1,
                 );
-                pass.set_bind_group(0, &self.group, &[]);
             }
             // BoatRenderer's water patch (RenderTypes.waterMask): depth only,
             // before translucent terrain, so no water shows inside the boat.
             if water_mask_quads > 0 && !oit_on {
                 pass.set_pipeline(&self.water_mask_pipeline);
-                pass.set_bind_group(0, &self.entity_group, &[]);
-                pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                if !entity_group_bound {
+                    pass.set_bind_group(0, &self.entity_group, &[]);
+                    entity_group_bound = true;
+                }
+                if !entity_vbo_bound {
+                    pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                    entity_vbo_bound = true;
+                }
                 pass.draw_indexed(
                     0..water_mask_quads * 6,
                     ((entity_quads + text_quads + crumbling_quads + translucent_crumbling_quads)
                         * 4) as i32,
                     0..1,
                 );
-                pass.set_bind_group(0, &self.group, &[]);
             }
             if !frame.lightning.bolts.is_empty() && !oit_on {
                 pass.set_pipeline(&self.lightning_pipeline);
-                pass.set_bind_group(0, &self.entity_group, &[]);
+                if !entity_group_bound {
+                    pass.set_bind_group(0, &self.entity_group, &[]);
+                    entity_group_bound = true;
+                }
                 self.lightning.draw(&mut pass, &frame.lightning);
                 if self.hdr.is_some() {
                     pass.set_pipeline(&self.hdr_mark_lightning_pipeline);
                     self.lightning.draw(&mut pass, &frame.lightning);
                 }
-                pass.set_bind_group(0, &self.group, &[]);
+                entity_vbo_bound = false;
             }
             if swirl_quads > 0 && !oit_on {
                 pass.set_pipeline(&self.energy_swirl_pipeline);
-                pass.set_bind_group(0, &self.entity_group, &[]);
-                pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                if !entity_group_bound {
+                    pass.set_bind_group(0, &self.entity_group, &[]);
+                    entity_group_bound = true;
+                }
+                if !entity_vbo_bound {
+                    pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                    entity_vbo_bound = true;
+                }
                 pass.draw_indexed(
                     0..swirl_quads * 6,
                     ((entity_quads
@@ -8506,18 +8643,24 @@ impl Renderer {
                         * 4) as i32,
                     0..1,
                 );
-                pass.set_bind_group(0, &self.group, &[]);
             }
             if additive_quads > 0 && !oit_on {
                 pass.set_pipeline(&self.additive_pipeline);
-                pass.set_bind_group(0, &self.entity_group, &[]);
-                pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                if !entity_group_bound {
+                    pass.set_bind_group(0, &self.entity_group, &[]);
+                    entity_group_bound = true;
+                }
+                if !entity_vbo_bound {
+                    pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
+                }
                 pass.draw_indexed(0..additive_quads * 6, (world_quads * 4) as i32, 0..1);
                 if self.hdr.is_some() {
                     // The dragon's eyes and death rays, marked as entities are.
                     pass.set_pipeline(&self.hdr_mark_pipeline);
                     pass.draw_indexed(0..additive_quads * 6, (world_quads * 4) as i32, 0..1);
                 }
+            }
+            if entity_group_bound {
                 pass.set_bind_group(0, &self.group, &[]);
             }
             if outline_edges > 0 && !frame.outline_after_terrain {
@@ -10169,14 +10312,21 @@ mod tests {
         assert!(is_powervr_adapter("PowerVR DXT-48-1536", 0, ""));
         assert!(is_powervr_adapter("IMG CXT-48-1536", 0, ""));
         assert!(is_powervr_adapter("IMG A-Series AXM", 0, ""));
-        assert!(is_conservative_mobile_adapter("Mali-G52 MC2", 0x13b5, "ARM"));
-        assert!(is_conservative_mobile_adapter("Mali-G51 MP4", 0x13b5, "ARM"));
-        assert!(is_conservative_mobile_adapter("Mali-G31", 0x13b5, "ARM"));
+        assert!(is_conservative_mobile_adapter("PowerVR Rogue GE8320", 0x1010, "imgtec"));
+        assert!(is_conservative_mobile_adapter("Mali-400 MP", 0x13b5, "ARM"));
+        assert!(is_conservative_mobile_adapter("Mali-450 MP", 0x13b5, "ARM"));
         assert!(is_conservative_mobile_adapter("Mali-T830", 0x13b5, "ARM"));
         assert!(is_conservative_mobile_adapter("Unisoc T606", 0, "unisoc"));
         assert!(is_conservative_mobile_adapter("SC9863A GPU", 0, "sprd"));
-        assert!(!is_conservative_mobile_adapter("Adreno (TM) 750", 0x5143, "Qualcomm"));
+        // Capable Vulkan 1.1+ mobile GPUs must NOT be clamped to compat/downlevel mode.
+        assert!(!is_conservative_mobile_adapter("Mali-G52 MC2", 0x13b5, "ARM"));
+        assert!(!is_conservative_mobile_adapter("Mali-G51 MP4", 0x13b5, "ARM"));
+        assert!(!is_conservative_mobile_adapter("Mali-G31", 0x13b5, "ARM"));
+        assert!(!is_conservative_mobile_adapter("Mali-G57 MC2", 0x13b5, "ARM"));
+        assert!(!is_conservative_mobile_adapter("Mali-G68 MC4", 0x13b5, "ARM"));
+        assert!(!is_conservative_mobile_adapter("Mali-G76 MC4", 0x13b5, "ARM"));
         assert!(!is_conservative_mobile_adapter("Mali-G78 MP14", 0x13b5, "ARM"));
+        assert!(!is_conservative_mobile_adapter("Adreno (TM) 750", 0x5143, "Qualcomm"));
         assert_eq!(
             backend_order(GraphicsApi::Auto, "android", false),
             [wgpu::Backends::VULKAN, wgpu::Backends::GL]
@@ -10333,8 +10483,9 @@ mod tests {
             wgpu::Features::empty()
         );
 
-        // Non-conservative Android Vulkan never requests TIMESTAMP_QUERY, CULL, or desktop-only
-        // indirect/mappable features.
+        // Capable Vulkan 1.1+ Android GPUs (Mali-G52/G57/G68/G76, Adreno) keep
+        // INDIRECT_FIRST_INSTANCE for GPU multi-draw batching and shader features, while
+        // omitting desktop-only TIMESTAMP_QUERY, CULL, and MAPPABLE_PRIMARY_BUFFERS.
         let modern_android = requested_device_features(
             all,
             true,
@@ -10347,7 +10498,7 @@ mod tests {
         );
         assert!(!modern_android.contains(wgpu::Features::TIMESTAMP_QUERY));
         assert!(!modern_android.contains(wgpu::Features::SHADER_EARLY_DEPTH_TEST));
-        assert!(!modern_android.contains(wgpu::Features::INDIRECT_FIRST_INSTANCE));
+        assert!(modern_android.contains(wgpu::Features::INDIRECT_FIRST_INSTANCE));
         assert!(!modern_android.contains(wgpu::Features::MAPPABLE_PRIMARY_BUFFERS));
         assert!(modern_android.contains(wgpu::Features::FLOAT32_BLENDABLE));
 
@@ -10365,6 +10516,129 @@ mod tests {
         assert!(desktop.contains(wgpu::Features::TIMESTAMP_QUERY));
         assert!(desktop.contains(wgpu::Features::INDIRECT_FIRST_INSTANCE));
         assert!(desktop.contains(wgpu::Features::MAPPABLE_PRIMARY_BUFFERS));
+    }
+
+    #[test]
+    fn mobile_vulkan_enables_indirect_multi_draw_and_gates_legacy_gpus() {
+        use super::multi_draw_enabled;
+
+        let indirect_feat = wgpu::Features::INDIRECT_FIRST_INSTANCE;
+        let indirect_flag = wgpu::DownlevelFlags::INDIRECT_EXECUTION;
+
+        // Capable Vulkan 1.1+ mobile GPU (e.g. Mali-G52 / Adreno) with gpu_batching=true.
+        assert!(multi_draw_enabled(
+            indirect_feat,
+            indirect_flag,
+            true,
+            true,
+            false,
+            false,
+            false,
+        ));
+        // Respects gpu_batching=false on mobile.
+        assert!(!multi_draw_enabled(
+            indirect_feat,
+            indirect_flag,
+            true,
+            false,
+            false,
+            false,
+            false,
+        ));
+        // Gated off on compatibility mode, legacy conservative GPUs, and GLES.
+        assert!(!multi_draw_enabled(
+            indirect_feat,
+            indirect_flag,
+            true,
+            true,
+            true,
+            false,
+            false,
+        ));
+        assert!(!multi_draw_enabled(
+            indirect_feat,
+            indirect_flag,
+            true,
+            true,
+            false,
+            true,
+            false,
+        ));
+        assert!(!multi_draw_enabled(
+            indirect_feat,
+            indirect_flag,
+            true,
+            true,
+            false,
+            false,
+            true,
+        ));
+        // Disabled if hardware lacks INDIRECT_FIRST_INSTANCE or INDIRECT_EXECUTION.
+        assert!(!multi_draw_enabled(
+            wgpu::Features::empty(),
+            indirect_flag,
+            true,
+            true,
+            false,
+            false,
+            false,
+        ));
+        assert!(!multi_draw_enabled(
+            indirect_feat,
+            wgpu::DownlevelFlags::empty(),
+            true,
+            true,
+            false,
+            false,
+            false,
+        ));
+        // Desktop ignores mobile flags and follows hardware capability.
+        assert!(multi_draw_enabled(
+            indirect_feat,
+            indirect_flag,
+            false,
+            false,
+            false,
+            false,
+            false,
+        ));
+    }
+
+    #[test]
+    fn fill_outline_lines_matches_outline_vertices_and_reuses_scratch() {
+        use super::{fill_outline_lines, outline_vertices};
+
+        let edges = [
+            [10.0, 64.0, -5.0, 11.0, 64.0, -5.0],
+            [11.0, 64.0, -5.0, 11.0, 65.0, -5.0],
+        ];
+        let camera = glam::DVec3::new(9.5, 64.25, -4.75);
+        let expected_verts = outline_vertices(&edges, camera);
+
+        let mut scratch = Vec::new();
+        fill_outline_lines(&mut scratch, &edges, camera, 2.5, true);
+        assert_eq!(scratch.len(), 4);
+        let cap = scratch.capacity();
+        let ptr = scratch.as_ptr();
+        for (i, v) in expected_verts.iter().enumerate() {
+            assert_eq!(&scratch[i][..6], v);
+            assert_eq!(scratch[i][6].to_bits(), 0xff00_0000);
+            assert_eq!(scratch[i][7], 7.0);
+            assert_eq!(&scratch[i + 2][..6], v);
+            assert_eq!(scratch[i + 2][6].to_bits(), 0xff57_ffe1);
+            assert_eq!(scratch[i + 2][7], 2.5);
+        }
+
+        // Standard mode reuses the same backing buffer without reallocating.
+        fill_outline_lines(&mut scratch, &edges, camera, 2.5, false);
+        assert_eq!(scratch.len(), 2);
+        assert_eq!(scratch.capacity(), cap);
+        assert_eq!(scratch.as_ptr(), ptr);
+        for (i, v) in expected_verts.iter().enumerate() {
+            assert_eq!(&scratch[i][..6], v);
+            assert_eq!(scratch[i][6].to_bits(), 0x6600_0000);
+            assert_eq!(scratch[i][7], 2.5);
+        }
     }
 
     #[test]

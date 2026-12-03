@@ -39,6 +39,7 @@ enum Command {
 }
 struct Ui {
     vm: JavaVM,
+    sdk: i32,
     edit: GlobalRef,
     input: GlobalRef,
     native: GlobalRef,
@@ -51,10 +52,10 @@ struct Ui {
     active: AtomicBool,
     ready: AtomicBool,
     bounds_pending: AtomicBool,
+    bounds_dirty: AtomicBool,
     bottom: AtomicI32,
     failed: AtomicBool,
     keyboard_request: Mutex<Option<std::time::Instant>>,
-    last_bounds: Mutex<Option<std::time::Instant>>,
     avoid_cutout: AtomicBool,
     immersive: AtomicBool,
 }
@@ -74,7 +75,7 @@ pub unsafe fn initialize(
     }
     let vm = unsafe { JavaVM::from_raw(vm) }.map_err(|e| e.to_string())?;
     let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
-    let (edit, input, native, activity) = env
+    let (sdk, edit, input, native, activity) = env
         .with_local_frame(32, |env| -> jni::errors::Result<_> {
             let activity = unsafe { JObject::from_raw(activity) };
             crate::document_bridge::register(env, &activity, crate::documents::document_result)?;
@@ -152,6 +153,7 @@ pub unsafe fn initialize(
             }
             env.call_method(&native, "requestFocus", "()Z", &[])?;
             Ok((
+                sdk,
                 env.new_global_ref(edit)?,
                 env.new_global_ref(input)?,
                 env.new_global_ref(native)?,
@@ -168,6 +170,7 @@ pub unsafe fn initialize(
     writer.set_nonblocking(true).map_err(|e| e.to_string())?;
     let ui = Arc::new(Ui {
         vm,
+        sdk,
         edit,
         input,
         native,
@@ -180,10 +183,10 @@ pub unsafe fn initialize(
         active: AtomicBool::new(false),
         ready: AtomicBool::new(false),
         bounds_pending: AtomicBool::new(false),
+        bounds_dirty: AtomicBool::new(true),
         bottom: AtomicI32::new(0),
         failed: AtomicBool::new(false),
         keyboard_request: Mutex::new(None),
-        last_bounds: Mutex::new(None),
         avoid_cutout: AtomicBool::new(false),
         immersive: AtomicBool::new(false),
     });
@@ -273,9 +276,7 @@ impl Ui {
             .l()?;
         // Layout always occupies the native surface. Cutout avoidance is handled
         // by the shared rendering/input viewport, including Android 15+.
-        let sdk = env
-            .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
-            .i()?;
+        let sdk = self.sdk;
         if sdk >= 28 {
             let attrs = env
                 .call_method(
@@ -348,7 +349,10 @@ impl Ui {
                     let _ = env.exception_clear();
                     log::warn!("Android screen preferences: {error}");
                 }
-                self.enqueue(Command::Bounds);
+                self.bounds_dirty.store(false, Ordering::Release);
+                if !self.bounds_pending.swap(true, Ordering::AcqRel) {
+                    self.enqueue(Command::Bounds);
+                }
             }
             Command::ImportDocument => {
                 let result = (|| -> jni::errors::Result<()> {
@@ -594,9 +598,7 @@ impl Ui {
                             )?
                             .l()?;
                         if !insets.is_null() {
-                            let sdk = env
-                                .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
-                                .i()?;
+                            let sdk = self.sdk;
                             if !self.immersive.load(Ordering::Acquire) && sdk >= 30 {
                                 let navigation = env
                                     .call_method(
@@ -649,15 +651,7 @@ impl Ui {
                     }
                 }
                 if safe != [0; 4] {
-                    let location = env.new_int_array(2)?;
-                    env.call_method(
-                        &self.native,
-                        "getLocationOnScreen",
-                        "([I)V",
-                        &[JValue::Object(&location)],
-                    )?;
-                    let mut origin = [0; 2];
-                    env.get_int_array_region(location, 0, &mut origin)?;
+                    let origin = window_origin;
                     let width = env
                         .call_method(&self.native, "getWidth", "()I", &[])?
                         .i()?
@@ -776,6 +770,7 @@ pub fn hide() {
     winit::platform::android::set_native_text_input_active(false);
     if let Some(ui) = UI.get() {
         ui.active.store(false, Ordering::Release);
+        ui.bounds_dirty.store(true, Ordering::Release);
         ui.enqueue(Command::Hide)
     }
 }
@@ -808,10 +803,13 @@ pub fn capture_mouse(capture: bool) -> bool {
 /// Launcher-only safe bounds; View geometry is read on the Android UI thread.
 pub fn viewport_bottom() -> Option<u32> {
     let ui = UI.get().filter(|ui| !ui.failed.load(Ordering::Acquire))?;
-    if !ui.bounds_pending.swap(true, Ordering::AcqRel) {
+    let bottom = ui.bottom.load(Ordering::Acquire);
+    let needs_refresh = ui.active.load(Ordering::Acquire)
+        || bottom == 0
+        || (ui.bounds_dirty.load(Ordering::Acquire) && ui.bounds_dirty.swap(false, Ordering::AcqRel));
+    if needs_refresh && !ui.bounds_pending.swap(true, Ordering::AcqRel) {
         ui.enqueue(Command::Bounds);
     }
-    let bottom = ui.bottom.load(Ordering::Acquire);
     (bottom > 0).then(|| {
         ((bottom - winit::platform::android::native_content_origin()[1] as i32).max(0) as f64
             * winit::platform::android::native_input_scale()[1])
@@ -845,22 +843,31 @@ pub fn create_document(suggested_name: &str, mime_type: &str) -> bool {
 
 pub fn configure_screen(immersive: bool, avoid_cutout: bool) {
     if let Some(ui) = UI.get() {
+        ui.bounds_dirty.store(true, Ordering::Release);
         ui.enqueue(Command::Screen(immersive, avoid_cutout));
     }
 }
+/// Mark cached window insets/bounds stale so the next `refresh_bounds()` schedules one UI read.
+pub fn invalidate_bounds() {
+    if let Some(ui) = UI.get() {
+        ui.bounds_dirty.store(true, Ordering::Release);
+    }
+}
+/// Event-driven / change-gated bounds refresh: zero Mutex locks or UI-thread wakeups during
+/// steady-state gameplay when window geometry, rotation, and screen preferences have not changed.
 pub fn refresh_bounds() {
-    if let Some(ui) = UI.get().filter(|ui| {
-        ui.avoid_cutout.load(Ordering::Acquire) || !ui.immersive.load(Ordering::Acquire)
-    }) {
-        let mut last = ui
-            .last_bounds
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if last.is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(250))
-            && !ui.bounds_pending.swap(true, Ordering::AcqRel)
-        {
-            *last = Some(std::time::Instant::now());
-            ui.enqueue(Command::Bounds);
-        }
+    let Some(ui) = UI.get().filter(|ui| {
+        !ui.failed.load(Ordering::Acquire)
+            && (ui.avoid_cutout.load(Ordering::Acquire) || !ui.immersive.load(Ordering::Acquire))
+    }) else {
+        return;
+    };
+    if !ui.bounds_dirty.load(Ordering::Acquire) {
+        return;
+    }
+    if ui.bounds_dirty.swap(false, Ordering::AcqRel)
+        && !ui.bounds_pending.swap(true, Ordering::AcqRel)
+    {
+        ui.enqueue(Command::Bounds);
     }
 }

@@ -425,7 +425,7 @@ class LauncherOverhaulTests(unittest.TestCase):
         self.assertIn("pub fn begin_into_dir(", documents)
         self.assertIn("pub fn begin_folder_into_dir(", documents)
         self.assertIn("pub fn export_file(", documents)
-        self.assertIn("pub fn export_folder(", documents)
+        self.assertIn("pub fn export_folder_prepared(", documents)
         self.assertIn("fn draw_fm_modal(", launcher_pages)
         self.assertIn("fn draw_update_fullscreen_ui(", launcher_pages)
 
@@ -463,7 +463,7 @@ class LauncherOverhaulTests(unittest.TestCase):
         cull_code = (ROOT / "crates/horizon-client-render/src/gfx/cull.rs").read_text(encoding="utf-8")
         flat_code = (ROOT / "crates/horizon-client-render/src/gfx/flat.rs").read_text(encoding="utf-8")
         budget_code = (ROOT / "crates/horizon-client-render/src/gfx/upload_budget.rs").read_text(encoding="utf-8")
-        self.assertIn("let multi_draw = !cfg!(target_os = \"android\")", gfx_code)
+        self.assertIn("let multi_draw = multi_draw_enabled(", gfx_code)
         self.assertIn("if cfg!(target_os = \"android\") {", cull_code)
         self.assertIn("std::env::var(\"HORIZON_FLAT_DRAWS\").as_deref() == Ok(\"1\")", flat_code)
         self.assertIn("crate::android_runtime::gpu_batching()", budget_code)
@@ -915,7 +915,7 @@ class LauncherOverhaulTests(unittest.TestCase):
 
         # 5. Shader FPS overwrite vs keep and upscale_group caching in pack_post.rs
         pack_post = _read_repo_file("crates/horizon-client-render/src/gfx/pack_post.rs")
-        self.assertIn("blends: u16", pack_post)
+        self.assertIn("if !pass.sink || pass.viewport.is_some()", pack_post)
         self.assertIn("upscale_group: wgpu::BindGroup", pack_post)
 
         # 6. Naga GLSL writer supports ImageClass::Depth in write_image_load
@@ -1049,7 +1049,7 @@ class LauncherOverhaulTests(unittest.TestCase):
         self.assertIn("s.working = false;", documents)
 
         audio = (ROOT / "crates/horizon-client-render/src/audio.rs").read_text(encoding="utf-8")
-        self.assertIn("cacheable_stream", audio)
+        self.assertIn("!fs::metadata(&job.file).is_ok_and(|m| m.len() <= 512 * 1024)", audio)
 
 
 
@@ -1168,7 +1168,7 @@ class LauncherOverhaulTests(unittest.TestCase):
         game_rs = _read_repo_file("crates/horizon-client/src/game.rs")
         self.assertIn("self.pad.touch.projectile_crosshair = self.touch_projectile_crosshair();", game_rs)
         touch_rs = _read_repo_file("crates/horizon-client-render/src/touch.rs")
-        self.assertIn("self.custom_fingers.contains_key(&id) || self.passthrough_fingers.contains(&id)", touch_rs)
+        self.assertIn("let is_custom_passthrough = passthrough_at_point || self.custom_fingers.contains_key(&id);", touch_rs)
 
         # 2. MCPE Control Editor bright silver fallback plates (never black) & strict MCPE renderer in editor
         self.assertIn("let bg = rgba(186, 190, 198, (u16::from(alpha) * 205 / 255) as u8);", touch_rs)

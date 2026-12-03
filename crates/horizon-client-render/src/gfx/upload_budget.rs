@@ -6,11 +6,12 @@ const DEFAULT_MOBILE_BYTE_LIMIT: u64 = 8 << 20;
 const EXPLICIT_BOOST_THRESHOLD: u64 = 4 << 20;
 const LOW_RAM_THRESHOLD_MIB: u32 = 4608;
 
-/// Target frame-time thresholds aligned to 100 FPS (10 ms) on mobile GPUs
-/// such as MediaTek Helio G85 / Mali-G52 MC2.
-const TARGET_100FPS_FRAME_DT: Duration = Duration::from_millis(10);
-const ELEVATED_FRAME_DT: Duration = Duration::from_millis(14);
-const SEVERE_FRAME_DT: Duration = Duration::from_millis(18);
+/// Frame-time thresholds aligned to real mobile 60 FPS pacing (16.67 ms).
+/// Treating normal 60 FPS frames (>10–14 ms) as "elevated" or "severe" starves
+/// `pending_uploads`, traps `SectionMesh` buffers out of `MeshPool`, and causes
+/// a walking death spiral on mobile GPUs (e.g. Helio G85 / Mali-G52 MC2).
+const ELEVATED_FRAME_DT: Duration = Duration::from_millis(20);
+const SEVERE_FRAME_DT: Duration = Duration::from_millis(28);
 
 pub struct UploadBudget {
     count_limit: usize,
@@ -30,10 +31,9 @@ impl UploadBudget {
         }
         budget
     }
-    /// Frame-state aware budget for Android: prevents a missed VSync wait,
-    /// small-section command-buffer floods, or active camera/menu interaction
-    /// from triggering multi-millisecond mesh upload stalls on mobile tilers
-    /// (e.g. Helio G85 / Mali-G52 MC2, 4 GB RAM, 100 FPS target).
+    /// Frame-state aware budget for Android: keeps per-frame GPU transfers bounded
+    /// during hitches and active movement without starving `pending_uploads` or
+    /// trapping `SectionMesh` allocations out of `MeshPool`.
     pub fn with_frame_state(
         count_limit: usize,
         byte_limit: u64,
@@ -52,68 +52,79 @@ impl UploadBudget {
             let low_ram = device_ram_mib > 0 && device_ram_mib <= LOW_RAM_THRESHOLD_MIB;
 
             let (byte_cap, time_cap, count_cap) = if frame_dt > SEVERE_FRAME_DT {
-                // Severe hitch recovery (>18 ms, <55 FPS): drain at most 1–2 sections
-                // under a sub-millisecond cap to recover pacing immediately.
+                // Severe hitch recovery (>28 ms, <36 FPS): stay tightly bounded
+                // (~1.2–1.8 ms) while still draining enough sections to prevent
+                // `pending_uploads` from backing up and starving `MeshPool`.
                 if explicit_boost {
-                    (512 << 10, Duration::from_micros(500), 4)
+                    (1536 << 10, Duration::from_micros(1800), 24)
                 } else {
-                    (256 << 10, Duration::from_micros(350), 2)
+                    (1 << 20, Duration::from_micros(1200), 16)
                 }
             } else if frame_dt > ELEVATED_FRAME_DT {
-                // Elevated frame time (>14 ms, <71 FPS): keep uploads tightly bounded.
-                if explicit_boost {
-                    (768 << 10, Duration::from_micros(750), 8)
-                } else {
-                    (512 << 10, Duration::from_micros(500), 4)
+                // Elevated frame time (>20 ms, <50 FPS): moderate drain so walking
+                // across chunk borders never accumulates a multi-hundred-section queue.
+                match (explicit_boost, batched) {
+                    (true, true) => (2560 << 10, Duration::from_micros(2500), 40),
+                    (true, false) => (2 << 20, Duration::from_micros(2200), 32),
+                    (false, true) => (2 << 20, Duration::from_micros(2000), 32),
+                    (false, false) => (1536 << 10, Duration::from_micros(1600), 24),
                 }
-            } else if frame_dt > TARGET_100FPS_FRAME_DT || interactive {
-                // Active touch/camera/menu interaction or mild 100 FPS budget overrun (>10 ms):
-                // stay sub-millisecond so touch panning and UI remain hitch-free.
-                if explicit_boost {
-                    (
-                        if low_ram { 768 << 10 } else { 1 << 20 },
-                        Duration::from_micros(1000),
-                        12,
-                    )
-                } else {
-                    (
-                        if low_ram { 512 << 10 } else { 768 << 10 },
-                        Duration::from_micros(750),
-                        8,
-                    )
-                }
+            } else if interactive {
+                // Active touch movement / camera panning at healthy frame times (<=20 ms):
+                // walking continuously refreshes `interactive`, so allow solid throughput
+                // to keep `pending_uploads` shallow and `MeshPool` warm.
+                let interactive_bytes = match (explicit_boost, batched, low_ram) {
+                    (true, true, false) => 4 << 20,
+                    (true, _, _) => 3 << 20,
+                    (false, true, false) => 3 << 20,
+                    (false, true, true) => 2 << 20,
+                    (false, false, false) => 2 << 20,
+                    (false, false, true) => 1536 << 10,
+                };
+                let base_time = match (explicit_boost, batched) {
+                    (true, true) => Duration::from_micros(3000),
+                    (true, false) => Duration::from_micros(2500),
+                    (false, true) => Duration::from_micros(2500),
+                    (false, false) => Duration::from_micros(2000),
+                };
+                let max_time = base_time.saturating_add(Duration::from_millis(1));
+                let interactive_time = base_time.saturating_add(wait / 6).min(max_time);
+                let interactive_count = match (explicit_boost, batched) {
+                    (true, true) => 64,
+                    (true, false) => 48,
+                    (false, true) => 48,
+                    (false, false) => 32,
+                };
+                (interactive_bytes, interactive_time, interactive_count)
             } else {
-                // Calm steady-state frame (<=10 ms, non-interactive): scale cleanly with
-                // GPU batching, RAM tier, and bounded previous-frame GPU/VSync wait headroom.
+                // Calm steady-state frame (<=20 ms, non-interactive): drain quickly using
+                // GPU batching and bounded previous-frame VSync/GPU wait headroom.
                 let steady_bytes = match (explicit_boost, batched, low_ram) {
-                    (true, true, false) => 3 << 20,
-                    (true, _, _) => 2 << 20,
-                    (false, true, false) => 2 << 20,
-                    (false, true, true) => 1536 << 10,
-                    (false, false, false) => 1536 << 10,
-                    (false, false, true) => 1 << 20,
+                    (true, true, false) => 6 << 20,
+                    (true, _, _) => 4 << 20,
+                    (false, true, false) => 4 << 20,
+                    (false, true, true) => 3 << 20,
+                    (false, false, false) => 3 << 20,
+                    (false, false, true) => 2 << 20,
                 };
                 let base_time = if batched {
-                    Duration::from_micros(1500)
+                    Duration::from_micros(3500)
                 } else {
-                    Duration::from_micros(1000)
+                    Duration::from_micros(2500)
                 };
                 let max_time = match (explicit_boost, batched, low_ram) {
-                    (true, true, false) => Duration::from_micros(3000),
-                    (true, _, _) => Duration::from_micros(2000),
-                    (false, true, false) => Duration::from_micros(2500),
-                    (false, true, true) => Duration::from_micros(1800),
-                    (false, false, _) => Duration::from_micros(1500),
+                    (true, true, false) => Duration::from_micros(6000),
+                    (true, _, _) => Duration::from_micros(5000),
+                    (false, true, false) => Duration::from_micros(5000),
+                    (false, true, true) => Duration::from_micros(4500),
+                    (false, false, _) => Duration::from_micros(4000),
                 };
-                // Convert spare previous-frame display/GPU wait into bounded headroom;
-                // when `wait == 0` (Immediate / uncapped 100 FPS), stay at `base_time`.
-                let wait_bonus = wait / 8;
-                let steady_time = base_time.saturating_add(wait_bonus).min(max_time);
+                let steady_time = base_time.saturating_add(wait / 4).min(max_time);
                 let steady_count = match (explicit_boost, batched) {
-                    (true, true) => 32,
-                    (true, false) => 24,
-                    (false, true) => 20,
-                    (false, false) => 14,
+                    (true, true) => 96,
+                    (true, false) => 64,
+                    (false, true) => 64,
+                    (false, false) => 48,
                 };
                 (steady_bytes, steady_time, steady_count)
             };
@@ -215,50 +226,53 @@ mod tests {
         assert!(desktop.allows(1 << 30, Duration::from_secs(30)));
     }
     #[test]
-    fn auto_mode_does_not_falsely_trigger_boost_bypass() {
-        let budget = UploadBudget::with_frame_state(
+    fn auto_mode_does_not_falsely_trigger_boost_bypass_and_does_not_starve_hitch_drain() {
+        let auto_hitch = UploadBudget::with_frame_state(
             0,
             0,
             true,
             Duration::ZERO,
-            Duration::from_millis(20),
+            Duration::from_millis(32),
             true,
         );
-        assert!(budget.byte_limit() <= (256 << 10));
-        assert!(budget.time_limit().unwrap() <= Duration::from_micros(350));
-        assert!(budget.count_limit() <= 2);
+        let boost_hitch = UploadBudget::with_frame_state(
+            0,
+            4 << 20,
+            true,
+            Duration::ZERO,
+            Duration::from_millis(32),
+            true,
+        );
+        assert!(auto_hitch.byte_limit() < boost_hitch.byte_limit());
+        assert!(auto_hitch.time_limit().unwrap() < boost_hitch.time_limit().unwrap());
+        assert!(auto_hitch.count_limit() < boost_hitch.count_limit());
+        // Non-starving floor: enough drainage to break a pending_uploads backlog.
+        assert!(auto_hitch.byte_limit() >= (1 << 20));
+        assert!(auto_hitch.time_limit().unwrap() >= Duration::from_millis(1));
+        assert!(auto_hitch.count_limit() >= 16);
     }
     #[test]
-    fn interactive_and_100fps_overrun_stay_sub_millisecond() {
-        let interactive = UploadBudget::with_frame_state(
+    fn walking_at_60fps_drains_chunks_without_starvation() {
+        let walking_60fps = UploadBudget::with_frame_state(
             0,
-            2048 << 10,
+            0,
             true,
             Duration::ZERO,
-            Duration::from_millis(9),
+            Duration::from_millis(16),
             true,
         );
-        assert!(interactive.time_limit().unwrap() <= Duration::from_micros(750));
-        assert!(interactive.count_limit() <= 8);
-
-        let overrun = UploadBudget::with_frame_state(
-            0,
-            2048 << 10,
-            true,
-            Duration::ZERO,
-            Duration::from_millis(11),
-            false,
-        );
-        assert!(overrun.time_limit().unwrap() <= Duration::from_micros(750));
+        assert!(walking_60fps.byte_limit() >= (1536 << 10));
+        assert!(walking_60fps.time_limit().unwrap() >= Duration::from_millis(2));
+        assert!(walking_60fps.count_limit() >= 32);
     }
     #[test]
-    fn wait_headroom_only_applies_to_calm_frames() {
+    fn wait_headroom_scales_calm_and_interactive_frames() {
         let no_wait = UploadBudget::with_frame_state(
             0,
             2048 << 10,
             true,
             Duration::ZERO,
-            Duration::from_millis(8),
+            Duration::from_millis(16),
             false,
         );
         let with_wait = UploadBudget::with_frame_state(
@@ -266,7 +280,7 @@ mod tests {
             2048 << 10,
             true,
             Duration::from_millis(8),
-            Duration::from_millis(8),
+            Duration::from_millis(16),
             false,
         );
         assert!(with_wait.time_limit().unwrap() > no_wait.time_limit().unwrap());

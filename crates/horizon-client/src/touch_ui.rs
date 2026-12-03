@@ -1182,13 +1182,13 @@ fn draw_input_picker_modal(
     ui.fill(0.0, 0.0, w, h, rgba(4, 5, 10, 195));
     match step {
         PickerStep::AskInputType { event_slot } => {
-            let dw = (w - 36.0).clamp(270.0, 440.0);
-            let dh = 236.0;
+            let dw = (w - 36.0).clamp(280.0, 456.0);
+            let dh = 264.0;
             let dx = (w - dw) * 0.5;
             let dy = (h - dh) * 0.5;
-            ui.rounded(dx + 2.0, dy + 5.0, dw, dh, 18.0, rgba(0, 0, 0, 150));
-            ui.rounded(dx, dy, dw, dh, 18.0, bg_card);
-            ui.border(dx, dy, dw, dh, 18.0, accent);
+            ui.rounded(dx + 2.0, dy + 5.0, dw, dh, 8.0, rgba(0, 0, 0, 175));
+            ui.rounded(dx, dy, dw, dh, 8.0, bg_card);
+            ui.stroke_rounded(dx, dy, dw, dh, 8.0, 2.0, accent);
             let title_str = if for_custom_send {
                 "Send Custom Input — Choose Input Type".to_owned()
             } else if mcpe_exclusive {
@@ -1201,20 +1201,21 @@ fn draw_input_picker_modal(
             } else if mcpe_exclusive {
                 "Exclusive binding: Keyboard OR Mouse (selecting one clears the other)."
             } else {
-                "Each GoyControl button can trigger up to 3 Keyboard or Mouse events simultaneously."
+                "Each GoyControl button supports up to 4 simultaneous Event Slots (#1–#4)."
             };
-            ui.text(
+            ui.text_clipped(
                 Face::SemiBold,
                 13.5,
                 dx + 16.0,
                 dy + 12.0,
+                dw - 32.0,
                 text_c,
                 &title_str,
             );
-            ui.text(Face::Regular, 10.0, dx + 16.0, dy + 31.0, muted_c, sub_str);
+            ui.text_clipped(Face::Regular, 10.2, dx + 16.0, dy + 32.0, dw - 32.0, muted_c, sub_str);
             let cw = (dw - 40.0) * 0.5;
-            let r_kb = [dx + 16.0, dy + 54.0, cw, 76.0];
-            let r_ms = [dx + 24.0 + cw, dy + 54.0, cw, 76.0];
+            let r_kb = [dx + 16.0, dy + 56.0, cw, 78.0];
+            let r_ms = [dx + 24.0 + cw, dy + 56.0, cw, 78.0];
             for (r, title, sub) in [
                 (
                     r_kb,
@@ -1235,8 +1236,8 @@ fn draw_input_picker_modal(
                     },
                 ),
             ] {
-                ui.rounded(r[0], r[1], r[2], r[3], 14.0, accent_soft);
-                ui.border(r[0], r[1], r[2], r[3], 14.0, accent);
+                ui.rounded(r[0], r[1], r[2], r[3], 6.0, accent_soft);
+                ui.stroke_rounded(r[0], r[1], r[2], r[3], 6.0, 2.0, accent);
                 ui.centered_fit(
                     Face::SemiBold,
                     13.0,
@@ -1246,32 +1247,32 @@ fn draw_input_picker_modal(
                 );
                 ui.centered_fit(
                     Face::Regular,
-                    10.0,
-                    [r[0] + 6.0, r[1] + 40.0, r[2] - 12.0, 22.0],
+                    10.2,
+                    [r[0] + 6.0, r[1] + 42.0, r[2] - 12.0, 22.0],
                     muted_c,
                     sub,
                 );
             }
-            let r_sys = [dx + 16.0, dy + 138.0, dw - 32.0, 34.0];
-            ui.rounded(r_sys[0], r_sys[1], r_sys[2], r_sys[3], 10.0, bg_hi);
-            ui.border(r_sys[0], r_sys[1], r_sys[2], r_sys[3], 10.0, accent);
+            let r_sys = [dx + 16.0, dy + 144.0, dw - 32.0, 44.0];
+            ui.rounded(r_sys[0], r_sys[1], r_sys[2], r_sys[3], 6.0, bg_hi);
+            ui.stroke_rounded(r_sys[0], r_sys[1], r_sys[2], r_sys[3], 6.0, 2.0, accent);
             ui.centered_fit(
                 Face::SemiBold,
-                10.8,
+                11.0,
                 r_sys,
                 accent,
                 "Type / Capture Key (System / Physical Keyboard)",
             );
             if for_custom_send {
-                let r_can = [dx + 16.0, dy + 180.0, dw - 32.0, 36.0];
-                ui.rounded(r_can[0], r_can[1], r_can[2], r_can[3], 10.0, bg_hi);
-                ui.border(r_can[0], r_can[1], r_can[2], r_can[3], 10.0, border_c);
-                ui.centered_fit(Face::Medium, 11.0, r_can, text_c, "Cancel");
+                let r_can = [dx + 16.0, dy + 198.0, dw - 32.0, 44.0];
+                ui.rounded(r_can[0], r_can[1], r_can[2], r_can[3], 6.0, bg_hi);
+                ui.stroke_rounded(r_can[0], r_can[1], r_can[2], r_can[3], 6.0, 2.0, border_c);
+                ui.centered_fit(Face::SemiBold, 11.2, r_can, text_c, "Cancel");
             } else {
-                let r_clr = [dx + 16.0, dy + 180.0, cw, 36.0];
-                let r_can = [dx + 24.0 + cw, dy + 180.0, cw, 36.0];
-                ui.rounded(r_clr[0], r_clr[1], r_clr[2], r_clr[3], 10.0, bg_hi);
-                ui.border(r_clr[0], r_clr[1], r_clr[2], r_clr[3], 10.0, danger_c);
+                let r_clr = [dx + 16.0, dy + 198.0, cw, 44.0];
+                let r_can = [dx + 24.0 + cw, dy + 198.0, cw, 44.0];
+                ui.rounded(r_clr[0], r_clr[1], r_clr[2], r_clr[3], 6.0, bg_hi);
+                ui.stroke_rounded(r_clr[0], r_clr[1], r_clr[2], r_clr[3], 6.0, 2.0, danger_c);
                 ui.centered_fit(
                     Face::SemiBold,
                     11.0,
@@ -1279,9 +1280,9 @@ fn draw_input_picker_modal(
                     danger_c,
                     "Clear / Unassign Slot",
                 );
-                ui.rounded(r_can[0], r_can[1], r_can[2], r_can[3], 10.0, bg_hi);
-                ui.border(r_can[0], r_can[1], r_can[2], r_can[3], 10.0, border_c);
-                ui.centered_fit(Face::Medium, 11.0, r_can, text_c, "Cancel");
+                ui.rounded(r_can[0], r_can[1], r_can[2], r_can[3], 6.0, bg_hi);
+                ui.stroke_rounded(r_can[0], r_can[1], r_can[2], r_can[3], 6.0, 2.0, border_c);
+                ui.centered_fit(Face::SemiBold, 11.2, r_can, text_c, "Cancel");
             }
         }
         PickerStep::Keyboard { event_slot } => {
@@ -1289,9 +1290,9 @@ fn draw_input_picker_modal(
             let dh = (h - 20.0).clamp(235.0, 340.0);
             let dx = (w - dw) * 0.5;
             let dy = (h - dh) * 0.5;
-            ui.rounded(dx + 2.0, dy + 5.0, dw, dh, 18.0, rgba(0, 0, 0, 150));
-            ui.rounded(dx, dy, dw, dh, 18.0, bg_card);
-            ui.border(dx, dy, dw, dh, 18.0, accent);
+            ui.rounded(dx + 2.0, dy + 5.0, dw, dh, 8.0, rgba(0, 0, 0, 175));
+            ui.rounded(dx, dy, dw, dh, 8.0, bg_card);
+            ui.stroke_rounded(dx, dy, dw, dh, 8.0, 2.0, accent);
             let title_str = if for_custom_send {
                 "Send Custom Input — Full PC Keyboard (Tap or Swipe)".to_owned()
             } else if mcpe_exclusive {
@@ -1321,9 +1322,9 @@ fn draw_input_picker_modal(
                 (b_right, "Right ▶"),
                 (b_back, "Back"),
             ] {
-                ui.rounded(r[0], r[1], r[2], r[3], 8.0, bg_hi);
-                ui.border(r[0], r[1], r[2], r[3], 8.0, border_c);
-                ui.centered_fit(Face::SemiBold, 10.0, r, text_c, lbl);
+                ui.rounded(r[0], r[1], r[2], r[3], 6.0, bg_hi);
+                ui.stroke_rounded(r[0], r[1], r[2], r[3], 6.0, 2.0, border_c);
+                ui.centered_fit(Face::SemiBold, 10.2, r, text_c, lbl);
             }
 
             let kb_top = dy + 40.0;
@@ -1366,8 +1367,8 @@ fn draw_input_picker_modal(
             let dh = (h - 20.0).clamp(235.0, 355.0);
             let dx = (w - dw) * 0.5;
             let dy = (h - dh) * 0.5;
-            ui.rounded(dx, dy, dw, dh, 18.0, bg_card);
-            ui.border(dx, dy, dw, dh, 18.0, accent);
+            ui.rounded(dx, dy, dw, dh, 8.0, bg_card);
+            ui.stroke_rounded(dx, dy, dw, dh, 8.0, 2.0, accent);
             let title_str = if for_custom_send {
                 "Send Custom Input — Mouse Buttons, Wheel & Actions".to_owned()
             } else if mcpe_exclusive {
@@ -1387,9 +1388,9 @@ fn draw_input_picker_modal(
                 &title_str,
             );
             let b_back = [dx + dw - 72.0, dy + 8.0, 58.0, 26.0];
-            ui.rounded(b_back[0], b_back[1], b_back[2], b_back[3], 8.0, bg_hi);
-            ui.border(b_back[0], b_back[1], b_back[2], b_back[3], 8.0, border_c);
-            ui.centered_fit(Face::SemiBold, 10.0, b_back, text_c, "Back");
+            ui.rounded(b_back[0], b_back[1], b_back[2], b_back[3], 6.0, bg_hi);
+            ui.stroke_rounded(b_back[0], b_back[1], b_back[2], b_back[3], 6.0, 2.0, border_c);
+            ui.centered_fit(Face::SemiBold, 10.2, b_back, text_c, "Back");
 
             let cols = 3usize;
             let rows = MOUSE_AND_ACTION_ITEMS.len().div_ceil(cols).max(1);
@@ -1413,17 +1414,18 @@ fn draw_input_picker_modal(
                     7.0,
                     if is_mouse { accent_soft } else { bg_hi },
                 );
-                ui.border(
+                ui.stroke_rounded(
                     cx,
                     cy,
                     cw,
                     ch,
-                    7.0,
+                    6.0,
+                    2.0,
                     if is_mouse { accent } else { border_c },
                 );
                 ui.centered_fit(
                     Face::Medium,
-                    9.5,
+                    10.2,
                     [cx + 3.0, cy, cw - 6.0, ch],
                     if is_mouse { accent } else { text_c },
                     lbl,
@@ -1612,6 +1614,7 @@ pub fn draw_goy_hud(
     ui.finish();
 }
 
+#[allow(dead_code)]
 fn draw_mcpe_custom_plate(
     ui: &mut crate::ui_theme::Ui,
     rect: [f32; 4],
@@ -1979,23 +1982,23 @@ impl TouchUi {
             }
             match self.custom_input_picker {
                 PickerStep::AskInputType { event_slot } => {
-                    let mdw = (w - 36.0).clamp(270.0, 440.0);
-                    let mdh = 236.0;
+                    let mdw = (w - 36.0).clamp(280.0, 456.0);
+                    let mdh = 264.0;
                     let mdx = (w - mdw) * 0.5;
                     let mdy = (h - mdh) * 0.5;
                     let mcw = (mdw - 40.0) * 0.5;
-                    if inside([mdx + 16.0, mdy + 54.0, mcw, 76.0]) {
+                    if inside([mdx + 16.0, mdy + 56.0, mcw, 78.0]) {
                         self.custom_input_picker = PickerStep::Keyboard { event_slot };
                         return Some(InGameMenuAction::Close);
                     }
-                    if inside([mdx + 24.0 + mcw, mdy + 54.0, mcw, 76.0]) {
+                    if inside([mdx + 24.0 + mcw, mdy + 56.0, mcw, 78.0]) {
                         self.custom_input_picker = PickerStep::MouseAndActions { event_slot };
                         return Some(InGameMenuAction::Close);
                     }
-                    if inside([mdx + 16.0, mdy + 138.0, mdw - 32.0, 34.0]) {
+                    if inside([mdx + 16.0, mdy + 144.0, mdw - 32.0, 44.0]) {
                         return Some(InGameMenuAction::OpenKeyboard);
                     }
-                    if inside([mdx + 16.0, mdy + 180.0, mdw - 32.0, 36.0])
+                    if inside([mdx + 16.0, mdy + 198.0, mdw - 32.0, 44.0])
                         || !inside([mdx, mdy, mdw, mdh])
                     {
                         self.custom_input_picker = PickerStep::None;
@@ -2107,13 +2110,13 @@ impl TouchUi {
             }
             if dlg.confirm_replace_open {
                 let cdw = (w - 36.0).clamp(290.0, 430.0);
-                let cdh = 182.0;
+                let cdh = 196.0;
                 let cdx = (w - cdw) * 0.5;
                 let cdy = (h - cdh) * 0.5;
                 let bw = (cdw - 44.0) * 0.5;
-                let by = cdy + cdh - 50.0;
-                let save_r = [cdx + 18.0, by, bw, 36.0];
-                let cancel_r = [cdx + 26.0 + bw, by, bw, 36.0];
+                let by = cdy + cdh - 58.0;
+                let save_r = [cdx + 18.0, by, bw, 44.0];
+                let cancel_r = [cdx + 26.0 + bw, by, bw, 44.0];
                 if inside(save_r) {
                     let name = dlg.name_input.trim().to_owned();
                     let description = if dlg.desc_input.trim().is_empty() {
@@ -2165,7 +2168,7 @@ impl TouchUi {
                 self.preset_dialog = Some(dlg);
                 return Some(InGameMenuAction::EditPresetField(true));
             }
-            let save_r = [mdx + 14.0, mdy + mdh - 38.0, mdw - 28.0, 30.0];
+            let save_r = [mdx + 14.0, mdy + mdh - 56.0, mdw - 28.0, 44.0];
             if inside(save_r) {
                 let name = if dlg.name_input.trim().is_empty() {
                     "Custom Preset".to_owned()
@@ -2225,15 +2228,15 @@ impl TouchUi {
                 self.presets_modal_open = false;
                 return Some(InGameMenuAction::Close);
             }
-            let list_y = mdy + 48.0;
-            let row_h = 46.0;
-            let max_rows = ((mdh - 60.0) / (row_h + 6.0)).floor().max(1.0) as usize;
+            let list_y = mdy + 52.0;
+            let row_h = 52.0;
+            let max_rows = ((mdh - 64.0) / (row_h + 6.0)).floor().max(1.0) as usize;
             let presets = self.cached_presets.clone();
             for (idx, preset) in presets.iter().take(max_rows).enumerate() {
                 let ry = list_y + idx as f32 * (row_h + 6.0);
                 let row_r = [mdx + 14.0, ry, mdw - 28.0, row_h];
-                let copy_r = [row_r[0] + row_r[2] - 68.0, ry + 8.0, 60.0, 30.0];
-                let edit_r = [row_r[0] + row_r[2] - 104.0, ry + 8.0, 30.0, 30.0];
+                let copy_r = [row_r[0] + row_r[2] - 78.0, ry + 4.0, 72.0, 44.0];
+                let edit_r = [row_r[0] + row_r[2] - 128.0, ry + 4.0, 44.0, 44.0];
                 if inside(copy_r) {
                     self.preset_dialog = Some(PresetDialogState {
                         is_copy: true,
@@ -2801,14 +2804,14 @@ impl TouchUi {
         let dy = dy_base + slide_y;
         let body_top = body_top_base + slide_y;
 
-        ui.rounded(dx + 2.0, dy + 6.0, dw, dh, 20.0, rgba(0, 0, 0, 170));
-        ui.rounded(dx, dy, dw, dh, 20.0, surface_bg);
+        ui.rounded(dx + 2.0, dy + 6.0, dw, dh, 12.0, rgba(0, 0, 0, 185));
+        ui.rounded(dx, dy, dw, dh, 12.0, surface_bg);
 
-        // Left Sidebar Background & Vertical Divider
-        ui.rounded(dx + 2.0, dy + 48.0, side_w, dh - 50.0, 16.0, sidebar_bg);
-        ui.fill(dx + side_w, dy + 48.0, 1.0, dh - 48.0, border_c);
-        ui.fill(dx, dy + 47.0, dw, 1.0, border_c);
-        ui.stroke_rounded(dx, dy, dw, dh, 20.0, 1.4, border_c);
+        // Left Sidebar Background & Crisp 2px Dividers
+        ui.rounded(dx + 2.0, dy + 48.0, side_w, dh - 50.0, 8.0, sidebar_bg);
+        ui.fill(dx + side_w, dy + 48.0, 2.0, dh - 48.0, border_c);
+        ui.fill(dx, dy + 46.0, dw, 2.0, border_c);
+        ui.stroke_rounded(dx, dy, dw, dh, 12.0, 2.0, border_c);
 
         // Top Header Bar with Active Control System Mode Badge
         ui.rounded(dx + 14.0, dy + 9.0, 30.0, 30.0, 9.0, card_sel);
@@ -2826,19 +2829,19 @@ impl TouchUi {
         );
         ui.text(
             Face::SemiBold,
-            13.5,
+            14.5,
             dx + 52.0,
-            dy + 8.0,
+            dy + 7.0,
             text_c,
             "Horizon Control Hub",
         );
         ui.text(
             Face::Regular,
-            9.6,
+            10.8,
             dx + 52.0,
             dy + 25.0,
             muted_c,
-            "Configure touch controls, virtual mouse & feedback",
+            "Touch controls, virtual mouse & HUD layout",
         );
 
         // Active Control System Pill Badge in Header
@@ -2877,16 +2880,17 @@ impl TouchUi {
             let active = self.hub_tab == ti as u8;
             let tr = [dx + 10.0, ty, side_w - 18.0, 34.0];
             if active {
-                ui.rounded(tr[0], tr[1], tr[2], tr[3], 10.0, accent);
-                ui.rounded(tr[0] - 4.0, tr[1] + 7.0, 3.0, 20.0, 1.5, accent_hi);
+                ui.rounded(tr[0], tr[1], tr[2], tr[3], 7.0, accent);
+                ui.stroke_rounded(tr[0], tr[1], tr[2], tr[3], 7.0, 2.0, color::with_alpha(text_c, 0.25));
+                ui.rounded(tr[0] - 4.0, tr[1] + 6.0, 3.0, 22.0, 1.5, accent_hi);
             }
-            let fg = if active { text_c } else { muted_c };
+            let fg = if active { theme.on_accent } else { muted_c };
             ui.icon(ic, tr[0] + 9.0, tr[1] + 9.0, 15.0, fg);
             ui.text(
                 if active { Face::SemiBold } else { Face::Medium },
-                10.6,
+                11.5,
                 tr[0] + 29.0,
-                tr[1] + 8.0,
+                tr[1] + 7.0,
                 fg,
                 lbl,
             );
@@ -2915,10 +2919,10 @@ impl TouchUi {
                                on: Option<bool>,
                                right_badge: Option<&str>| {
             let row_h = 46.0;
-            ui.rounded(cx, ry, cw, row_h, 11.0, card_bg);
-            ui.border(cx, ry, cw, row_h, 11.0, border_c);
-            ui.text(Face::SemiBold, 11.0, cx + 14.0, ry + 6.0, text_c, title);
-            ui.text(Face::Regular, 9.2, cx + 14.0, ry + 24.0, muted_c, sub);
+            ui.rounded(cx, ry, cw, row_h, 8.0, card_bg);
+            ui.stroke_rounded(cx, ry, cw, row_h, 8.0, 2.0, border_c);
+            ui.text(Face::SemiBold, 12.2, cx + 14.0, ry + 5.0, text_c, title);
+            ui.text(Face::Regular, 10.5, cx + 14.0, ry + 24.0, muted_c, sub);
             if let Some(state) = on {
                 ui.m3_switch(cx + cw - 62.0, ry + 9.0, state);
             } else if let Some(badge) = right_badge {
@@ -3848,21 +3852,23 @@ impl TouchUi {
             let mdh = (h - 18.0).clamp(248.0, 360.0);
             let mdx = (w - mdw) * 0.5;
             let mdy = (h - mdh) * 0.5;
-            ui.rounded(mdx, mdy, mdw, mdh, 18.0, surface_bg);
-            ui.stroke_rounded(mdx, mdy, mdw, mdh, 18.0, 1.5, accent);
-            ui.text(
+            ui.rounded(mdx, mdy, mdw, mdh, 8.0, surface_bg);
+            ui.stroke_rounded(mdx, mdy, mdw, mdh, 8.0, 2.0, accent);
+            ui.text_clipped(
                 Face::SemiBold,
                 13.0,
                 mdx + 16.0,
                 mdy + 10.0,
+                (mdw - 104.0).max(120.0),
                 text_c,
                 &format!("{} — Control Presets", settings.control_style.label()),
             );
-            ui.text(
+            ui.text_clipped(
                 Face::Regular,
-                9.2,
+                10.2,
                 mdx + 16.0,
-                mdy + 27.0,
+                mdy + 28.0,
+                (mdw - 104.0).max(120.0),
                 muted_c,
                 &format!(
                     "Independent presets stored in controls/{}/",
@@ -3870,13 +3876,13 @@ impl TouchUi {
                 ),
             );
             let back_r = [mdx + mdw - 78.0, mdy + 10.0, 64.0, 28.0];
-            ui.rounded(back_r[0], back_r[1], back_r[2], back_r[3], 9.0, card_bg);
-            ui.border(back_r[0], back_r[1], back_r[2], back_r[3], 9.0, border_c);
+            ui.rounded(back_r[0], back_r[1], back_r[2], back_r[3], 6.0, card_bg);
+            ui.stroke_rounded(back_r[0], back_r[1], back_r[2], back_r[3], 6.0, 2.0, border_c);
             ui.centered_fit(Face::SemiBold, 10.5, back_r, text_c, "Back");
 
-            let list_y = mdy + 48.0;
-            let row_h = 46.0;
-            let max_rows = ((mdh - 60.0) / (row_h + 6.0)).floor().max(1.0) as usize;
+            let list_y = mdy + 52.0;
+            let row_h = 52.0;
+            let max_rows = ((mdh - 64.0) / (row_h + 6.0)).floor().max(1.0) as usize;
             let fallback_presets;
             let presets_slice = if self.cached_presets_style == Some(settings.control_style)
                 && !self.cached_presets.is_empty()
@@ -3898,7 +3904,7 @@ impl TouchUi {
                     row_r[1],
                     row_r[2],
                     row_r[3],
-                    11.0,
+                    6.0,
                     if sel { card_sel } else { card_bg },
                 );
                 ui.stroke_rounded(
@@ -3906,19 +3912,19 @@ impl TouchUi {
                     row_r[1],
                     row_r[2],
                     row_r[3],
-                    11.0,
-                    if sel { 1.6 } else { 1.0 },
+                    6.0,
+                    2.0,
                     if sel { accent } else { border_c },
                 );
                 let rx = row_r[0] + 12.0;
-                let rcy = ry + 16.0;
+                let rcy = ry + 19.0;
                 ui.stroke_rounded(
                     rx,
                     rcy,
                     14.0,
                     14.0,
                     7.0,
-                    1.5,
+                    2.0,
                     if sel { accent_hi } else { muted_c },
                 );
                 if sel {
@@ -3929,51 +3935,53 @@ impl TouchUi {
                 } else {
                     preset.name.clone()
                 };
-                ui.text(
+                let text_max_w = (row_r[2] - 170.0).max(80.0);
+                ui.text_clipped(
                     Face::SemiBold,
-                    11.0,
+                    11.2,
                     row_r[0] + 34.0,
-                    ry + 6.0,
+                    ry + 8.0,
+                    text_max_w,
                     text_c,
                     &title,
                 );
-                ui.text(
+                ui.text_clipped(
                     Face::Regular,
-                    9.0,
+                    10.0,
                     row_r[0] + 34.0,
-                    ry + 24.0,
+                    ry + 27.0,
+                    text_max_w,
                     muted_c,
                     &preset.description,
                 );
 
                 if !preset.is_default {
-                    let edit_r = [row_r[0] + row_r[2] - 104.0, ry + 8.0, 30.0, 30.0];
-                    ui.rounded(edit_r[0], edit_r[1], edit_r[2], edit_r[3], 8.0, surface_bg);
-                    ui.border(edit_r[0], edit_r[1], edit_r[2], edit_r[3], 8.0, border_c);
+                    let edit_r = [row_r[0] + row_r[2] - 128.0, ry + 4.0, 44.0, 44.0];
+                    ui.rounded(edit_r[0], edit_r[1], edit_r[2], edit_r[3], 6.0, surface_bg);
+                    ui.stroke_rounded(edit_r[0], edit_r[1], edit_r[2], edit_r[3], 6.0, 2.0, border_c);
                     ui.icon(
                         Icon::Pencil,
-                        edit_r[0] + 7.0,
-                        edit_r[1] + 7.0,
-                        16.0,
+                        edit_r[0] + 13.0,
+                        edit_r[1] + 13.0,
+                        18.0,
                         accent_hi,
                     );
                 }
 
-                let copy_r = [row_r[0] + row_r[2] - 68.0, ry + 8.0, 60.0, 30.0];
-                ui.rounded(copy_r[0], copy_r[1], copy_r[2], copy_r[3], 8.0, card_sel);
-                ui.border(copy_r[0], copy_r[1], copy_r[2], copy_r[3], 8.0, accent);
+                let copy_r = [row_r[0] + row_r[2] - 78.0, ry + 4.0, 72.0, 44.0];
+                ui.rounded(copy_r[0], copy_r[1], copy_r[2], copy_r[3], 6.0, card_sel);
+                ui.stroke_rounded(copy_r[0], copy_r[1], copy_r[2], copy_r[3], 6.0, 2.0, accent);
                 ui.icon(
                     Icon::Copy,
-                    copy_r[0] + 7.0,
-                    copy_r[1] + 8.0,
-                    14.0,
+                    copy_r[0] + 8.0,
+                    copy_r[1] + 14.0,
+                    15.0,
                     accent_hi,
                 );
-                ui.text(
+                ui.centered_fit(
                     Face::SemiBold,
-                    9.8,
-                    copy_r[0] + 24.0,
-                    copy_r[1] + 7.0,
+                    10.5,
+                    [copy_r[0] + 24.0, copy_r[1], copy_r[2] - 28.0, copy_r[3]],
                     text_c,
                     "Copy",
                 );
@@ -4056,26 +4064,28 @@ impl TouchUi {
                 muted_c,
             );
 
-            let save_r = [mdx + 14.0, mdy + mdh - 38.0, mdw - 28.0, 30.0];
-            ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 9.0, accent);
+            let save_r = [mdx + 14.0, mdy + mdh - 56.0, mdw - 28.0, 44.0];
+            ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, accent);
+            ui.stroke_rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, 2.0, accent_hi);
             ui.centered_fit(
                 Face::SemiBold,
-                11.0,
+                11.5,
                 save_r,
-                text_c,
+                accent_fg,
                 if dlg.is_copy {
                     "Create Independent Preset Copy"
                 } else {
                     "Save Preset Details"
                 },
-            );            if dlg.confirm_replace_open {
+            );
+            if dlg.confirm_replace_open {
                 ui.fill(0.0, 0.0, w, h, rgba(4, 5, 10, 210));
                 let cdw = (w - 36.0).clamp(290.0, 430.0);
-                let cdh = 182.0;
+                let cdh = 196.0;
                 let cdx = (w - cdw) * 0.5;
                 let cdy = (h - cdh) * 0.5;
-                ui.rounded(cdx, cdy, cdw, cdh, 18.0, surface_bg);
-                ui.stroke_rounded(cdx, cdy, cdw, cdh, 18.0, 1.6, accent);
+                ui.rounded(cdx, cdy, cdw, cdh, 8.0, surface_bg);
+                ui.stroke_rounded(cdx, cdy, cdw, cdh, 8.0, 2.0, accent);
                 ui.text(
                     Face::SemiBold,
                     13.5,
@@ -4084,31 +4094,33 @@ impl TouchUi {
                     text_c,
                     "Replace Existing Control Preset?",
                 );
-                ui.text(
+                ui.text_clipped(
                     Face::Regular,
-                    10.2,
+                    10.4,
                     cdx + 18.0,
                     cdy + 44.0,
+                    cdw - 36.0,
                     muted_c,
                     &format!("A control preset named '{}' already exists.", dlg.name_input.trim()),
                 );
-                ui.text(
+                ui.text_clipped(
                     Face::Regular,
-                    9.8,
+                    10.2,
                     cdx + 18.0,
-                    cdy + 64.0,
+                    cdy + 66.0,
+                    cdw - 36.0,
                     muted_c,
                     "Duplicate preset names are not allowed. Save to replace the current one?",
                 );
                 let bw = (cdw - 44.0) * 0.5;
-                let by = cdy + cdh - 50.0;
-                let save_r = [cdx + 18.0, by, bw, 36.0];
-                let cancel_r = [cdx + 26.0 + bw, by, bw, 36.0];
-                ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 10.0, accent);
-                ui.centered_fit(Face::SemiBold, 11.0, save_r, accent_fg, "Save");
-                ui.rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 10.0, card_bg);
-                ui.border(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 10.0, border_c);
-                ui.centered_fit(Face::SemiBold, 11.0, cancel_r, text_c, "Cancel");
+                let by = cdy + cdh - 58.0;
+                let save_r = [cdx + 18.0, by, bw, 44.0];
+                let cancel_r = [cdx + 26.0 + bw, by, bw, 44.0];
+                ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, accent);
+                ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "Save");
+                ui.rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, card_bg);
+                ui.stroke_rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, 2.0, border_c);
+                ui.centered_fit(Face::SemiBold, 11.5, cancel_r, text_c, "Cancel");
             }
         }
 
@@ -4336,10 +4348,10 @@ fn draw_m3_stepper_cell(
 ) {
     use crate::ui_theme::Face;
     let [rx, ry, cw, ch] = rect;
-    let rad = (ch * 0.16).clamp(6.0, 9.0);
-    // Clean Material 3 Expressive tonal container
+    let rad = 6.0;
+    // Obsidian & Emerald crisp 2.0px pixel-framed slider container
     ui.rounded(rx, ry, cw, ch, rad, bg_hi);
-    ui.border(rx, ry, cw, ch, rad, _border_c);
+    ui.stroke_rounded(rx, ry, cw, ch, rad, 2.0, _border_c);
 
     let (title_part, val_part) = if let Some((t_str, v_str)) = label.split_once('|') {
         (t_str.trim(), v_str.trim())
@@ -4352,22 +4364,22 @@ fn draw_m3_stepper_cell(
     let t = fraction.clamp(0.0, 1.0);
     if ch >= 52.0 {
         ui.text_clipped(
-            Face::Medium,
-            9.8,
+            Face::SemiBold,
+            10.5,
             rx + 12.0,
-            ry + 8.0,
+            ry + 7.0,
             (cw - 24.0).max(24.0),
             text_c,
             title_part,
         );
 
-        let pill_w = (ui.measure(Face::SemiBold, 9.4, val_part) + 14.0).clamp(38.0, cw - 20.0);
+        let pill_w = (ui.measure(Face::SemiBold, 10.2, val_part) + 14.0).clamp(40.0, cw - 20.0);
         let pill_x = rx + cw - pill_w - 10.0;
         let pill_y = ry + 23.0;
         ui.rounded(pill_x, pill_y, pill_w, 18.0, 5.0, accent_soft);
         ui.centered_fit(
             Face::SemiBold,
-            9.2,
+            10.2,
             [pill_x + 3.0, pill_y, pill_w - 6.0, 18.0],
             accent,
             val_part,
@@ -4392,19 +4404,19 @@ fn draw_m3_stepper_cell(
         let thumb_x = (track_x + track_w * t - 2.5).clamp(track_x, track_x + track_w - 5.0);
         ui.rounded(thumb_x, track_y - 2.0, 5.0, 10.0, 2.5, text_c);
         ui.text_clipped(
-            Face::Medium,
-            9.0,
+            Face::SemiBold,
+            10.0,
             rx + 10.0,
-            ry + 4.0,
-            (cw * 0.58).max(20.0),
+            ry + 3.0,
+            (cw * 0.56).max(20.0),
             text_c,
             title_part,
         );
         ui.text_clipped(
             Face::SemiBold,
-            9.0,
-            rx + cw - (ui.measure(Face::SemiBold, 9.0, val_part) + 10.0).min(cw * 0.45),
-            ry + 4.0,
+            10.0,
+            rx + cw - (ui.measure(Face::SemiBold, 10.0, val_part) + 10.0).min(cw * 0.45),
+            ry + 3.0,
             (cw * 0.42).max(16.0),
             accent,
             val_part,
@@ -4426,29 +4438,24 @@ fn draw_m3_selector_cell(
 ) {
     use crate::ui_theme::Face;
     let [rx, ry, cw, ch] = rect;
-    let rad = (ch * 0.16).clamp(6.0, 9.0);
+    let rad = 6.0;
     ui.rounded(rx, ry, cw, ch, rad, bg_hi);
+    ui.stroke_rounded(rx, ry, cw, ch, rad, 2.0, accent_soft);
     ui.text_clipped(
-        Face::Medium,
-        9.6,
+        Face::SemiBold,
+        10.2,
         rx + 12.0,
-        ry + 8.0,
+        ry + 7.0,
         (cw - 24.0).max(24.0),
         muted_c,
         title,
     );
-    let pill_r = [rx + 10.0, ry + ch - 34.0, (cw - 20.0).max(24.0), 24.0];
-    ui.rounded(
-        pill_r[0],
-        pill_r[1],
-        pill_r[2],
-        pill_r[3],
-        6.0,
-        accent_soft,
-    );
+    let pill_r = [rx + 10.0, ry + ch - 34.0, (cw - 20.0).max(24.0), 26.0];
+    ui.rounded(pill_r[0], pill_r[1], pill_r[2], pill_r[3], 5.0, accent_soft);
+    ui.stroke_rounded(pill_r[0], pill_r[1], pill_r[2], pill_r[3], 5.0, 2.0, accent);
     ui.centered_fit(
         Face::SemiBold,
-        9.6,
+        10.4,
         [pill_r[0] + 6.0, pill_r[1], pill_r[2] - 12.0, pill_r[3]],
         accent,
         &format!("‹  {value}  ›"),
@@ -4659,8 +4666,8 @@ pub fn draw_hud_editor(
         ui.fill(0.0, h * g, w, 1.0, grid_line_col);
         g += step;
     }
-    ui.fill(w * 0.5, 0.0, 1.0, h, rgba(154, 123, 255, 38));
-    ui.fill(0.0, h * 0.5, w, 1.0, rgba(154, 123, 255, 38));
+    ui.fill(w * 0.5, 0.0, 1.5, h, color::with_alpha(accent, 0.28));
+    ui.fill(0.0, h * 0.5, w, 1.5, color::with_alpha(accent, 0.28));
 
     // JoystickMoveArea visual zone indicator when Move is selected
     if ed.selected == Some(Control::Move) && ed.selected_custom.is_none() {
@@ -4676,16 +4683,17 @@ pub fn draw_hud_editor(
                 zy + 2.0,
                 zw - 4.0,
                 zh - 4.0,
-                12.0,
-                rgba(154, 123, 255, 18),
+                8.0,
+                color::with_alpha(accent, 0.14),
             );
-            ui.border(
+            ui.stroke_rounded(
                 zx + 2.0,
                 zy + 2.0,
                 zw - 4.0,
                 zh - 4.0,
-                12.0,
-                rgba(154, 123, 255, 75),
+                8.0,
+                2.0,
+                color::with_alpha(accent, 0.55),
             );
             ui.text(
                 Face::Medium,
@@ -4793,11 +4801,13 @@ pub fn draw_hud_editor(
         }
 
         if !vis {
+            let hr = [rx + 2.0, ry + rh - 14.0, (rw - 4.0).max(28.0), 13.0];
+            ui.rounded(hr[0], hr[1], hr[2], hr[3], 3.0, rgba(10, 14, 20, 215));
             ui.centered_fit(
                 Face::SemiBold,
-                8.0,
-                [rx, ry + rh - 11.0, rw, 10.0],
-                color::hex(0xFBBF24, 220),
+                9.5,
+                hr,
+                color::hex(0xFBBF24, 255),
                 "HIDDEN",
             );
         }
@@ -4889,19 +4899,19 @@ pub fn draw_hud_editor(
             ui.border(hx, hy, hw, hh, 3.0, accent_fg);
         }
         let tag = format!("{sel_name} (Drag corners/edges to resize)");
-        let tw = (ui.measure(Face::SemiBold, 9.5, &tag) + 12.0).min(w - 16.0);
+        let tw = (ui.measure(Face::SemiBold, 10.8, &tag) + 16.0).min(w - 16.0);
         let tx = (rx + (rw - tw) * 0.5).clamp(8.0, (w - tw - 8.0).max(8.0));
-        let ty = if ry > 24.0 {
-            ry - 20.0
+        let ty = if ry > 28.0 {
+            ry - 25.0
         } else {
-            (ry + rh + 5.0).min(h - 20.0)
+            (ry + rh + 6.0).min(h - 24.0)
         };
-        ui.rounded(tx, ty, tw, 16.0, 5.0, bg_card);
-        ui.border(tx, ty, tw, 16.0, 5.0, accent);
+        ui.rounded(tx, ty, tw, 22.0, 5.0, bg_card);
+        ui.stroke_rounded(tx, ty, tw, 22.0, 5.0, 2.0, accent);
         ui.centered_fit(
             Face::SemiBold,
-            9.0,
-            [tx + 3.0, ty, tw - 6.0, 16.0],
+            10.5,
+            [tx + 4.0, ty, tw - 8.0, 22.0],
             accent,
             &tag,
         );
@@ -4921,8 +4931,8 @@ pub fn draw_hud_editor(
         10.0,
         rgba(0, 0, 0, 145),
     );
-    ui.rounded(pod_x, pod_y, pod_w, pod_h, 10.0, bg_card);
-    ui.stroke_rounded(pod_x, pod_y, pod_w, pod_h, 10.0, 1.5, accent);
+    ui.rounded(pod_x, pod_y, pod_w, pod_h, 8.0, bg_card);
+    ui.stroke_rounded(pod_x, pod_y, pod_w, pod_h, 8.0, 2.0, accent);
 
     // Main draggable M3 hub button on the left of the pod (40x40dp)
     ui.rounded(
@@ -5207,20 +5217,20 @@ pub fn draw_hud_editor(
         );
         ui.text_clipped(
             Face::Regular,
-            8.8,
+            10.0,
             dx + 78.0,
-            dy + 23.0,
+            dy + 24.0,
             (dw - 332.0).max(90.0),
             st_muted,
             sub_txt,
         );
 
-        // Telemetry Pill + Delete [🗑] Button (for Joystick & Custom Buttons) + Center-Snap [⛶] Button + Cyan [✓ Done] Button
+        // Telemetry Pill + Delete [🗑] Button (for Joystick & Custom Buttons) + Center-Snap [⛶] Button + Emerald [✓ Done] Button
         let pill_w = 122.0;
         let pill_r = [dx + dw - 318.0, dy + 9.0, pill_w, 26.0];
-        ui.rounded(pill_r[0], pill_r[1], pill_r[2], pill_r[3], 7.0, st_inner);
-        ui.border(pill_r[0], pill_r[1], pill_r[2], pill_r[3], 7.0, st_border);
-        ui.centered_fit(Face::Mono, 8.5, pill_r, st_text, &telem);
+        ui.rounded(pill_r[0], pill_r[1], pill_r[2], pill_r[3], 6.0, st_inner);
+        ui.stroke_rounded(pill_r[0], pill_r[1], pill_r[2], pill_r[3], 6.0, 2.0, st_border);
+        ui.centered_fit(Face::Mono, 10.0, pill_r, st_text, &telem);
 
         if !is_joystick && (ed.selected_custom.is_some() || ed.selected.is_some()) {
             let copy_r = [dx + dw - 190.0, dy + 9.0, 46.0, 26.0];
@@ -5232,8 +5242,8 @@ pub fn draw_hud_editor(
                 6.0,
                 color::with_alpha(st_cyan, 0.20),
             );
-            ui.border(copy_r[0], copy_r[1], copy_r[2], copy_r[3], 6.0, st_cyan);
-            ui.centered_fit(Face::SemiBold, 9.0, copy_r, st_cyan, "Copy");
+            ui.stroke_rounded(copy_r[0], copy_r[1], copy_r[2], copy_r[3], 6.0, 2.0, st_cyan);
+            ui.centered_fit(Face::SemiBold, 10.0, copy_r, st_cyan, "Copy");
         }
 
         if is_joystick || ed.selected_custom.is_some() {
@@ -5275,8 +5285,8 @@ pub fn draw_hud_editor(
         // Top 3-Segment Tab Bar with crisp Material 3 architectural corners
         let tab_y = dy + 46.0;
         let tab_w = (ww - 16.0) / 3.0;
-        ui.rounded(wx, tab_y - 2.0, ww, 28.0, 8.0, st_inner);
-        ui.border(wx, tab_y - 2.0, ww, 28.0, 8.0, st_border);
+        ui.rounded(wx, tab_y - 2.0, ww, 28.0, 6.0, st_inner);
+        ui.stroke_rounded(wx, tab_y - 2.0, ww, 28.0, 6.0, 2.0, st_border);
         let tab_labels = if is_joystick {
             ["1. Stick & Style", "2. Analog Base", "3. Zone & Visibility"]
         } else {
@@ -5294,7 +5304,7 @@ pub fn draw_hud_editor(
             }
             ui.centered_fit(
                 Face::SemiBold,
-                9.8,
+                10.4,
                 [tx + 4.0, tab_y, tab_w - 8.0, 24.0],
                 if on { st_cyan_fg } else { st_muted },
                 t_lbl,
@@ -5304,8 +5314,8 @@ pub fn draw_hud_editor(
         // Main Inner Studio Container Card (`[wx, dy + 80.0, ww, dh - 92.0]`)
         let box_y = dy + 80.0;
         let box_h = dh - 92.0;
-        ui.rounded(wx, box_y, ww, box_h, 10.0, st_inner);
-        ui.border(wx, box_y, ww, box_h, 10.0, st_border);
+        ui.rounded(wx, box_y, ww, box_h, 8.0, st_inner);
+        ui.stroke_rounded(wx, box_y, ww, box_h, 8.0, 2.0, st_border);
 
         let body_y = box_y + 10.0;
         if is_joystick {
@@ -5351,7 +5361,7 @@ pub fn draw_hud_editor(
                     } else {
                         "● Style: Default MCPE Stick  v"
                     };
-                    ui.centered_fit(Face::SemiBold, 8.8, st_pill_r, st_cyan, st_lbl);
+                    ui.centered_fit(Face::SemiBold, 10.0, st_pill_r, st_cyan, st_lbl);
 
                     // 3 Studio Slider Cards + Right Live Component Preview Box with Corner Brackets
                     let cards_y = body_y + 28.0;
@@ -5796,9 +5806,9 @@ pub fn draw_hud_editor(
                     // Button Tab 0: Studio Style Header + 3 Cards (Transparency, Hint Text, Icon Badge) + Right Live Preview + Bottom Color Swatch Bar
                     ui.text(
                         Face::SemiBold,
-                        9.6,
+                        10.2,
                         wx + 12.0,
-                        body_y + 3.0,
+                        body_y + 2.0,
                         st_text,
                         "BUTTON STYLE, ICON BADGE & OPACITY",
                     );
@@ -5827,7 +5837,7 @@ pub fn draw_hud_editor(
                     } else {
                         "● Style: Default (MCPE)  v"
                     };
-                    ui.centered_fit(Face::SemiBold, 8.8, st_pill_r, st_cyan, st_lbl);
+                    ui.centered_fit(Face::SemiBold, 10.0, st_pill_r, st_cyan, st_lbl);
 
                     let cards_y = body_y + 28.0;
                     let card_h = 74.0;
@@ -5913,9 +5923,9 @@ pub fn draw_hud_editor(
                     ui.border(wx + 12.0, sw_y, ww - 24.0, sw_card_h, 12.0, st_border);
                     ui.text(
                         Face::SemiBold,
-                        8.8,
+                        10.0,
                         wx + 22.0,
-                        sw_y + 6.0,
+                        sw_y + 5.0,
                         st_muted,
                         "BUTTON COLOR",
                     );
@@ -5957,7 +5967,7 @@ pub fn draw_hud_editor(
                         1.3,
                         p.on_click_stroke_color,
                     );
-                    ui.centered_fit(Face::SemiBold, 8.2, clk_r, st_text, "onClick Col (Cycle)");
+                    ui.centered_fit(Face::SemiBold, 10.0, clk_r, st_text, "onClick Col (Cycle)");
                     ui.rounded(
                         tog_r[0],
                         tog_r[1],
@@ -5975,15 +5985,15 @@ pub fn draw_hud_editor(
                         1.3,
                         p.on_toggle_stroke_color,
                     );
-                    ui.centered_fit(Face::SemiBold, 8.2, tog_r, st_text, "onToggle Col (Cycle)");
+                    ui.centered_fit(Face::SemiBold, 10.0, tog_r, st_text, "onToggle Col (Cycle)");
                 }
                 1 => {
                     // Button Tab 1: Shape, Stroke, Roundness & Aspect Ratios + Live Preview + Stroke Color Swatches
                     ui.text(
                         Face::SemiBold,
-                        9.6,
+                        10.2,
                         wx + 12.0,
-                        body_y + 3.0,
+                        body_y + 2.0,
                         st_text,
                         "SHAPE GEOMETRY, STROKE & ASPECT RATIO",
                     );
@@ -6007,7 +6017,7 @@ pub fn draw_hud_editor(
                     );
                     ui.centered_fit(
                         Face::SemiBold,
-                        8.8,
+                        10.0,
                         sh_pill_r,
                         st_cyan,
                         &format!("● Shape: {}  v", shape_name(p.shape)),
@@ -6121,9 +6131,9 @@ pub fn draw_hud_editor(
                     ui.border(wx + 12.0, sw_y, ww - 24.0, sw_card_h, 12.0, st_border);
                     ui.text(
                         Face::SemiBold,
-                        8.8,
+                        10.0,
                         wx + 22.0,
-                        sw_y + 6.0,
+                        sw_y + 5.0,
                         st_muted,
                         "STROKE COLOR",
                     );
@@ -6151,8 +6161,8 @@ pub fn draw_hud_editor(
                         28.0,
                     ];
                     ui.rounded(act_r[0], act_r[1], act_r[2], act_r[3], 10.0, st_inner);
-                    ui.stroke_rounded(act_r[0], act_r[1], act_r[2], act_r[3], 10.0, 1.5, st_cyan);
-                    ui.centered_fit(Face::SemiBold, 8.8, act_r, st_text, "Reset Shape & Scale");
+                    ui.stroke_rounded(act_r[0], act_r[1], act_r[2], act_r[3], 6.0, 2.0, st_cyan);
+                    ui.centered_fit(Face::SemiBold, 10.0, act_r, st_text, "Reset Shape & Scale");
                 }
                 _ => {
                     // Button Tab 2: Events, Behavior Toggles & Visibility Checkboxes
@@ -6193,29 +6203,30 @@ pub fn draw_hud_editor(
                                 ex,
                                 body_y,
                                 half_w,
-                                42.0,
-                                12.0,
+                                46.0,
+                                6.0,
                                 if active { st_cyan_soft } else { st_card },
                             );
-                            ui.border(
+                            ui.stroke_rounded(
                                 ex,
                                 body_y,
                                 half_w,
-                                42.0,
-                                12.0,
+                                46.0,
+                                6.0,
+                                2.0,
                                 if active { st_cyan } else { st_border },
                             );
                             ui.centered_fit(
                                 Face::SemiBold,
-                                8.8,
-                                [ex + 4.0, body_y + 4.0, half_w - 8.0, 16.0],
+                                10.0,
+                                [ex + 4.0, body_y + 4.0, half_w - 8.0, 18.0],
                                 if active { st_cyan } else { st_muted },
                                 title,
                             );
                             ui.centered_fit(
                                 Face::SemiBold,
-                                10.2,
-                                [ex + 4.0, body_y + 20.0, half_w - 8.0, 18.0],
+                                11.0,
+                                [ex + 4.0, body_y + 23.0, half_w - 8.0, 19.0],
                                 if active { st_text } else { st_muted },
                                 status,
                             );
@@ -6248,29 +6259,30 @@ pub fn draw_hud_editor(
                                 ex,
                                 body_y,
                                 ew,
-                                42.0,
-                                8.0,
+                                46.0,
+                                6.0,
                                 if has_binding { st_cyan_soft } else { st_card },
                             );
-                            ui.border(
+                            ui.stroke_rounded(
                                 ex,
                                 body_y,
                                 ew,
-                                42.0,
-                                8.0,
+                                46.0,
+                                6.0,
+                                2.0,
                                 if has_binding { st_cyan } else { st_border },
                             );
                             ui.centered_fit(
                                 Face::SemiBold,
-                                8.8,
-                                [ex + 6.0, body_y + 4.0, ew - 12.0, 16.0],
+                                10.0,
+                                [ex + 6.0, body_y + 4.0, ew - 12.0, 18.0],
                                 if has_binding { st_cyan } else { st_muted },
                                 &format!("EVENT SLOT #{}", slot + 1),
                             );
                             ui.centered_fit(
                                 Face::SemiBold,
-                                10.2,
-                                [ex + 6.0, body_y + 20.0, ew - 12.0, 18.0],
+                                11.0,
+                                [ex + 6.0, body_y + 23.0, ew - 12.0, 19.0],
                                 st_text,
                                 &tok_name,
                             );
@@ -6358,7 +6370,7 @@ pub fn draw_hud_editor(
                         );
                         ui.centered_fit(
                             Face::SemiBold,
-                            9.4,
+                            10.2,
                             [rx + 4.0, by, bw - 8.0, 30.0],
                             if danger {
                                 danger_c
@@ -6473,10 +6485,10 @@ pub fn draw_hud_editor(
 
                     let pv_x = wx + 12.0 + (col4_w + 10.0) * 3.0;
                     ui.rounded(pv_x, vy, col4_w, 30.0, 7.0, st_cyan_soft);
-                    ui.border(pv_x, vy, col4_w, 30.0, 7.0, st_cyan);
+                    ui.stroke_rounded(pv_x, vy, col4_w, 30.0, 6.0, 2.0, st_cyan);
                     ui.centered_fit(
                         Face::SemiBold,
-                        9.2,
+                        10.0,
                         [pv_x + 4.0, vy, col4_w - 8.0, 30.0],
                         st_cyan,
                         "Preset Vis All",
@@ -6492,11 +6504,11 @@ pub fn draw_hud_editor(
     if ed.duplicate_name_confirm_open {
         ui.fill(0.0, 0.0, w, h, rgba(4, 5, 10, 210));
         let dw = (w - 36.0).clamp(300.0, 440.0);
-        let dh = 184.0;
+        let dh = 196.0;
         let dx = (w - dw) * 0.5;
         let dy = (h - dh) * 0.5;
-        ui.rounded(dx, dy, dw, dh, 18.0, bg_card);
-        ui.stroke_rounded(dx, dy, dw, dh, 18.0, 1.6, accent);
+        ui.rounded(dx, dy, dw, dh, 8.0, bg_card);
+        ui.stroke_rounded(dx, dy, dw, dh, 8.0, 2.0, accent);
         let conflict_name = ed
             .duplicate_conflict_target
             .as_ref()
@@ -6530,13 +6542,13 @@ pub fn draw_hud_editor(
             "Controls with the same name are not allowed. Save to replace the current one?",
         );
         let bw = (dw - 44.0) * 0.5;
-        let by = dy + dh - 50.0;
-        let save_r = [dx + 18.0, by, bw, 36.0];
-        let cancel_r = [dx + 26.0 + bw, by, bw, 36.0];
-        ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 10.0, accent);
+        let by = dy + dh - 58.0;
+        let save_r = [dx + 18.0, by, bw, 44.0];
+        let cancel_r = [dx + 26.0 + bw, by, bw, 44.0];
+        ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, accent);
         ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "Save");
-        ui.rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 10.0, bg_hi);
-        ui.border(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 10.0, border_c);
+        ui.rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, bg_hi);
+        ui.stroke_rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, 2.0, border_c);
         ui.centered_fit(Face::SemiBold, 11.5, cancel_r, text_c, "Cancel");
         ui.finish();
         return;
@@ -6546,11 +6558,11 @@ pub fn draw_hud_editor(
     if ed.save_dialog_open {
         ui.fill(0.0, 0.0, w, h, rgba(4, 5, 10, 195));
         let dw = (w - 24.0).clamp(310.0, 520.0);
-        let dh = (h - 14.0).clamp(250.0, 360.0);
+        let dh = (h - 14.0).clamp(264.0, 360.0);
         let dx = (w - dw) * 0.5;
         let dy = (h - dh) * 0.5;
-        ui.rounded(dx, dy, dw, dh, 18.0, bg_card);
-        ui.border(dx, dy, dw, dh, 18.0, accent);
+        ui.rounded(dx, dy, dw, dh, 8.0, bg_card);
+        ui.stroke_rounded(dx, dy, dw, dh, 8.0, 2.0, accent);
 
         ui.text(
             Face::SemiBold,
@@ -6582,7 +6594,7 @@ pub fn draw_hud_editor(
             7.0,
             danger_c,
         );
-        ui.centered_fit(Face::SemiBold, 9.5, discard_r, danger_c, "Discard & Exit");
+        ui.centered_fit(Face::SemiBold, 10.0, discard_r, danger_c, "Discard & Exit");
 
         let cancel_r = [dx + dw - 76.0, dy + 8.0, 62.0, 24.0];
         ui.rounded(
@@ -6601,7 +6613,7 @@ pub fn draw_hud_editor(
             7.0,
             border_c,
         );
-        ui.centered_fit(Face::SemiBold, 9.5, cancel_r, text_c, "Cancel");
+        ui.centered_fit(Face::SemiBold, 10.0, cancel_r, text_c, "Cancel");
 
         // Option A: Replace existing preset (disabled/protected when Default is active)
         let is_def = tc.settings.is_default_preset();
@@ -6618,12 +6630,13 @@ pub fn draw_hud_editor(
                 accent_soft
             },
         );
-        ui.border(
+        ui.stroke_rounded(
             opt_a_r[0],
             opt_a_r[1],
             opt_a_r[2],
             opt_a_r[3],
-            10.0,
+            6.0,
+            2.0,
             if is_def { border_c } else { accent },
         );
         ui.text(
@@ -6649,7 +6662,7 @@ pub fn draw_hud_editor(
         };
         ui.text(
             Face::Regular,
-            9.0,
+            10.0,
             opt_a_r[0] + 10.0,
             opt_a_r[1] + 23.0,
             muted_c,
@@ -6666,7 +6679,7 @@ pub fn draw_hud_editor(
         );
         ui.centered_fit(
             Face::SemiBold,
-            9.5,
+            10.0,
             rep_btn_r,
             if is_def { muted_c } else { accent_fg },
             if is_def {
@@ -6679,7 +6692,7 @@ pub fn draw_hud_editor(
         // Option B: Create a new preset as...
         ui.text(
             Face::SemiBold,
-            9.5,
+            10.2,
             dx + 14.0,
             dy + 86.0,
             accent,
@@ -6719,18 +6732,18 @@ pub fn draw_hud_editor(
             muted_c,
         );
 
-        let create_btn_r = [dx + 14.0, dy + dh - 34.0, dw - 28.0, 26.0];
+        let create_btn_r = [dx + 14.0, dy + dh - 54.0, dw - 28.0, 44.0];
         ui.rounded(
             create_btn_r[0],
             create_btn_r[1],
             create_btn_r[2],
             create_btn_r[3],
-            8.0,
+            6.0,
             accent,
         );
         ui.centered_fit(
             Face::SemiBold,
-            10.5,
+            11.5,
             create_btn_r,
             accent_fg,
             "Create New Preset & Save",
@@ -7295,13 +7308,13 @@ pub fn touch_hud_editor(
         // 1a-bis. If Duplicate Preset Name Confirmation Modal is open (`Save` to replace vs `Cancel`):
         if ed.duplicate_name_confirm_open {
             let dw = (w - 36.0).clamp(300.0, 440.0);
-            let dh = 184.0;
+            let dh = 196.0;
             let dx = (w - dw) * 0.5;
             let dy = (h - dh) * 0.5;
             let bw = (dw - 44.0) * 0.5;
-            let by = dy + dh - 50.0;
-            let save_r = [dx + 18.0, by, bw, 36.0];
-            let cancel_r = [dx + 26.0 + bw, by, bw, 36.0];
+            let by = dy + dh - 58.0;
+            let save_r = [dx + 18.0, by, bw, 44.0];
+            let cancel_r = [dx + 26.0 + bw, by, bw, 44.0];
             if inside(save_r) {
                 let (_, name, desc) = ed.duplicate_conflict_target.take().unwrap_or_else(|| {
                     (
@@ -7330,7 +7343,7 @@ pub fn touch_hud_editor(
         // 1b. If Save Dialog is open (Option A: Replace existing / Option B: Create new preset as...)
         if ed.save_dialog_open {
             let dw = (w - 24.0).clamp(310.0, 520.0);
-            let dh = (h - 14.0).clamp(250.0, 360.0);
+            let dh = (h - 14.0).clamp(264.0, 360.0);
             let dx = (w - dw) * 0.5;
             let dy = (h - dh) * 0.5;
 
@@ -7385,7 +7398,7 @@ pub fn touch_hud_editor(
             }
 
             // Option B: Create New Preset & Save (checks for duplicate name first)
-            if inside([dx + 14.0, dy + dh - 34.0, dw - 28.0, 26.0]) {
+            if inside([dx + 14.0, dy + dh - 54.0, dw - 28.0, 44.0]) {
                 let name = if ed.save_name_input.trim().is_empty() {
                     format!("{} Custom", tc.settings.preset_name)
                 } else {
@@ -7421,29 +7434,29 @@ pub fn touch_hud_editor(
             let is_mcpe = tc.settings.control_style == ControlStyle::Mcpe;
             match ed.picker_step {
                 PickerStep::AskInputType { event_slot } => {
-                    let dw = (w - 36.0).clamp(270.0, 440.0);
-                    let dh = 236.0;
+                    let dw = (w - 36.0).clamp(280.0, 456.0);
+                    let dh = 264.0;
                     let dx = (w - dw) * 0.5;
                     let dy = (h - dh) * 0.5;
                     let cw = (dw - 40.0) * 0.5;
-                    if inside([dx + 16.0, dy + 54.0, cw, 76.0]) {
+                    if inside([dx + 16.0, dy + 56.0, cw, 78.0]) {
                         ed.picker_step = PickerStep::Keyboard { event_slot };
                         tc.clicked = true;
                         return false;
                     }
-                    if inside([dx + 24.0 + cw, dy + 54.0, cw, 76.0]) {
+                    if inside([dx + 24.0 + cw, dy + 56.0, cw, 78.0]) {
                         ed.picker_step = PickerStep::MouseAndActions { event_slot };
                         tc.clicked = true;
                         return false;
                     }
-                    if inside([dx + 16.0, dy + 138.0, dw - 32.0, 34.0]) {
+                    if inside([dx + 16.0, dy + 144.0, dw - 32.0, 44.0]) {
                         ed.keyboard_request = true;
                         ed.status_msg =
                             Some("Press any key on your keyboard to bind it to this slot.".into());
                         tc.clicked = true;
                         return false;
                     }
-                    if inside([dx + 16.0, dy + 180.0, cw, 36.0]) {
+                    if inside([dx + 16.0, dy + 198.0, cw, 44.0]) {
                         push_undo_snapshot(&mut ed, &tc.settings);
                         if let Some(idx) = ed.selected_custom
                             && let Some(btn) = tc.settings.custom_buttons.get_mut(idx)
@@ -7459,7 +7472,7 @@ pub fn touch_hud_editor(
                         tc.clicked = true;
                         return false;
                     }
-                    if inside([dx + 24.0 + cw, dy + 180.0, cw, 36.0]) || !inside([dx, dy, dw, dh]) {
+                    if inside([dx + 24.0 + cw, dy + 198.0, cw, 44.0]) || !inside([dx, dy, dw, dh]) {
                         ed.picker_step = PickerStep::None;
                         tc.clicked = true;
                         return false;
@@ -8194,12 +8207,12 @@ pub fn touch_hud_editor(
                         && ed.selected_custom.is_some()
                     {
                         let half_w = (ww - 24.0 - 8.0) * 0.5;
-                        if inside([wx + 12.0, body_y, half_w, 42.0]) {
+                        if inside([wx + 12.0, body_y, half_w, 46.0]) {
                             ed.picker_step = PickerStep::Keyboard { event_slot: 0 };
                             tc.clicked = true;
                             return false;
                         }
-                        if inside([wx + 12.0 + half_w + 8.0, body_y, half_w, 42.0]) {
+                        if inside([wx + 12.0 + half_w + 8.0, body_y, half_w, 46.0]) {
                             ed.picker_step = PickerStep::MouseAndActions { event_slot: 0 };
                             tc.clicked = true;
                             return false;
@@ -8208,7 +8221,7 @@ pub fn touch_hud_editor(
                         let ew = (ww - 24.0 - 30.0) / 4.0;
                         for slot in 0..4 {
                             let ex = wx + 12.0 + slot as f32 * (ew + 10.0);
-                            if inside([ex, body_y, ew, 42.0]) {
+                            if inside([ex, body_y, ew, 46.0]) {
                                 if ed.selected_custom.is_none() {
                                     push_undo_snapshot(&mut ed, &tc.settings);
                                     let idx = tc.settings.custom_buttons.len();

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     fs::{self, File},
-    io::{self, Read, Seek, SeekFrom, Write},
+    io::{self, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
         Mutex, OnceLock,
@@ -20,8 +20,32 @@ const LOG_LIMIT: u64 = 512 * 1024;
 const FILE_LIMIT: u64 = 256 * 1024;
 const BUNDLE_LIMIT: usize = 4 * 1024 * 1024;
 static DROPPED_LOGS: AtomicU64 = AtomicU64::new(0);
+static LAST_HEARTBEAT_MS: AtomicU64 = AtomicU64::new(0);
+static LAST_PHASE_HASH: AtomicU64 = AtomicU64::new(0);
+static MONOTONIC_EPOCH: OnceLock<Instant> = OnceLock::new();
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 static EARLY: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+
+fn monotonic_ms() -> u64 {
+    let origin = MONOTONIC_EPOCH.get_or_init(Instant::now);
+    origin.elapsed().as_millis().min(u64::MAX as u128) as u64
+}
+
+fn phase_hash(phase: &str) -> u64 {
+    let mut h = 0xcbf29ce484222325u64;
+    for &b in phase.as_bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h | 1
+}
+
+fn truncate_utf8(s: &str, max_chars: usize) -> &str {
+    match s.char_indices().nth(max_chars) {
+        Some((idx, _)) => &s[..idx],
+        None => s,
+    }
+}
 struct State {
     sender: mpsc::SyncSender<Event>,
     session: Value,
@@ -96,19 +120,25 @@ pub fn initialize(home: &Path, device: Value) -> io::Result<()> {
     std::thread::Builder::new()
         .name("Local diagnostics".into())
         .spawn(move || {
-            let mut log = File::create(dir.join("diagnostic.log")).ok();
+            let mut log = File::create(dir.join("diagnostic.log"))
+                .ok()
+                .map(BufWriter::new);
             let mut size = 0u64;
             for event in receiver {
                 match event {
                     Event::Log(line) => {
                         let line = redact(&line);
                         if size + line.len() as u64 + 1 > LOG_LIMIT {
-                            drop(log.take());
+                            if let Some(mut file) = log.take() {
+                                let _ = file.flush();
+                            }
                             let _ = fs::rename(
                                 dir.join("diagnostic.log"),
                                 dir.join("diagnostic-rotated.log"),
                             );
-                            log = File::create(dir.join("diagnostic.log")).ok();
+                            log = File::create(dir.join("diagnostic.log"))
+                                .ok()
+                                .map(BufWriter::new);
                             size = 0;
                         }
                         if let Some(file) = log.as_mut() {
@@ -132,6 +162,8 @@ pub fn initialize(home: &Path, device: Value) -> io::Result<()> {
     for line in EARLY.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
         let _ = sender.try_send(Event::Log(line));
     }
+    LAST_PHASE_HASH.store(0, Ordering::Relaxed);
+    LAST_HEARTBEAT_MS.store(0, Ordering::Relaxed);
     *state = Some(State {
         sender,
         session,
@@ -144,11 +176,6 @@ pub fn log_line(level: log::Level, target: &str, message: &str) {
     if level > log::Level::Info {
         return;
     }
-    let line = format!(
-        "{} [{level}] {target}: {}",
-        timestamp(),
-        message.chars().take(4096).collect::<String>()
-    );
     let guard = match STATE.try_lock() {
         Ok(guard) => guard,
         Err(std::sync::TryLockError::WouldBlock) => {
@@ -157,6 +184,11 @@ pub fn log_line(level: log::Level, target: &str, message: &str) {
         }
         Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
     };
+    let line = format!(
+        "{} [{level}] {target}: {}",
+        timestamp(),
+        truncate_utf8(message, 4096)
+    );
     if let Some(state) = guard.as_ref() {
         if state.sender.try_send(Event::Log(line)).is_err() {
             DROPPED_LOGS.fetch_add(1, Ordering::Relaxed);
@@ -185,6 +217,13 @@ fn memory() -> Value {
 /// Frame-safe heartbeat: a busy diagnostic state skips this update rather than
 /// making rendering wait. Memory collection and disk writes happen off-thread.
 pub fn heartbeat(phase: &str, context: impl FnOnce() -> Value) {
+    let hash = phase_hash(phase);
+    let now_ms = monotonic_ms();
+    if LAST_PHASE_HASH.load(Ordering::Acquire) == hash
+        && now_ms.saturating_sub(LAST_HEARTBEAT_MS.load(Ordering::Relaxed)) < 5_000
+    {
+        return;
+    }
     let mut guard = match STATE.try_lock() {
         Ok(guard) => guard,
         Err(std::sync::TryLockError::WouldBlock) => return,
@@ -192,6 +231,8 @@ pub fn heartbeat(phase: &str, context: impl FnOnce() -> Value) {
     };
     if let Some(state) = guard.as_mut() {
         if state.session["phase"] == phase && state.heartbeat.elapsed() < Duration::from_secs(5) {
+            LAST_HEARTBEAT_MS.store(now_ms, Ordering::Relaxed);
+            LAST_PHASE_HASH.store(hash, Ordering::Release);
             return;
         }
         state.heartbeat = Instant::now();
@@ -199,13 +240,14 @@ pub fn heartbeat(phase: &str, context: impl FnOnce() -> Value) {
         state.session["updated_ms"] = timestamp().into();
         state.session["dropped_log_lines"] = DROPPED_LOGS.load(Ordering::Relaxed).into();
         state.session["context"] = context();
+        LAST_HEARTBEAT_MS.store(now_ms, Ordering::Relaxed);
+        LAST_PHASE_HASH.store(hash, Ordering::Release);
         let _ = state.sender.try_send(Event::Session(state.session.clone()));
     }
 }
 pub fn record_error(error: &str) {
     if let Some(state) = STATE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        state.session["last_handled_error"] =
-            redact(&error.chars().take(4096).collect::<String>()).into();
+        state.session["last_handled_error"] = redact(truncate_utf8(error, 4096)).into();
         state.session["error_ms"] = timestamp().into();
         let _ = state.sender.try_send(Event::Session(state.session.clone()));
     }

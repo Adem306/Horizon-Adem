@@ -293,12 +293,12 @@ impl MobWorld<'_> {
     /// The other mobs whose boxes may meet `area` (callers test the boxes),
     /// in snapshot order: through the grid when there is one, else all.
     pub fn others_near(&self, area: Aabb) -> impl Iterator<Item = &Seen> {
-        let mut near = Vec::new();
-        let indexed = self
+        let near = self
             .others_grid
-            .is_some_and(|grid| grid.candidates(area, &mut near));
-        let all = (!indexed).then(|| self.others.iter());
+            .and_then(|grid| grid.candidates_small(area));
+        let all = near.is_none().then(|| self.others.iter());
         near.into_iter()
+            .flatten()
             .map(|i| &self.others[i as usize])
             .chain(all.into_iter().flatten())
     }

@@ -473,16 +473,6 @@ pub fn export_folder_prepared(
     Ok((zip_path, zip_name, msg))
 }
 
-/// Zips a folder and opens Android file system picker to choose where to save/paste the zip.
-pub fn export_folder(
-    home: &std::path::Path,
-    profile: u32,
-    dir_path: &std::path::Path,
-) -> std::result::Result<String, String> {
-    let (_, _, msg) = export_folder_prepared(home, profile, dir_path)?;
-    Ok(msg)
-}
-
 /// Called by the approved Activity result bridge, never from a game tick.
 #[unsafe(export_name = "Java_dev_horizon_android_HorizonActivity_nativeDocumentResult")]
 pub extern "system" fn document_result(
@@ -613,7 +603,9 @@ pub extern "system" fn document_result(
                     st.progress = None;
                 }
                 if let Err(error) = result {
-                    notice(format!("Export failed: {error}"), false);
+                    if !CANCEL.load(Ordering::Relaxed) {
+                        notice(format!("Export failed: {error}"), false);
+                    }
                 }
             });
         if let Err(error) = spawned {
@@ -785,7 +777,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
         {
             return Err("Refusing a redirected import cache".into());
         }
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let staged = request.cache.join(format!(".import-fm-{stamp}.part"));
         let res = (|| -> Result<()> {
             let mut output = std::fs::OpenOptions::new()
@@ -839,6 +831,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             if in_mods
                 && (lower_name.ends_with(".hmod")
                     || lower_name.ends_with(".hpack")
+                    || lower_name.ends_with(".mrpack")
                     || lower_name.ends_with(".jar"))
             {
                 set_progress(
@@ -971,7 +964,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             let _ = std::fs::remove_file(entry.path());
         }
     }
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let staged = request.cache.join(format!(".import-{stamp}.part"));
     let result = (|| -> Result<()> {
         let mut output = std::fs::OpenOptions::new()
@@ -1162,6 +1155,8 @@ pub fn resolve(choice: Choice) {
         {
             let mod_id = fname
                 .strip_suffix(".hmod")
+                .or_else(|| fname.strip_suffix(".hpack"))
+                .or_else(|| fname.strip_suffix(".mrpack"))
                 .or_else(|| fname.strip_suffix(".jar"))
                 .unwrap_or(fname);
             let mut on = horizon_client::mod_list::ModList::load(profile_root);

@@ -61,6 +61,8 @@ struct Mixer {
     world_names: Vec<String>,
     /// The callback's cameras (position, basis, world), kept to be refilled without allocating.
     cameras: Vec<([f64; 3], Basis, u32)>,
+    /// The callback's active voices, kept to be refilled without allocating under the mixer lock.
+    voices: Vec<(ChannelId, [f32; 3], f64)>,
     limiter_peak: f32,
     /// The output device the stream was opened on (`Library.currentDeviceName`).
     #[cfg(feature = "audio")]
@@ -156,11 +158,13 @@ impl SoundCache {
         entry.1 = self.clock;
         Some(entry.0.clone())
     }
-    fn insert(&mut self, key: String, samples: Samples) {
+    fn insert(&mut self, key: String, samples: Samples) -> Vec<Samples> {
+        let mut evicted = Vec::new();
         self.clock += 1;
         self.bytes += Self::size(&samples);
         if let Some((old, _)) = self.entries.insert(key, (samples, self.clock)) {
             self.bytes -= Self::size(&old);
+            evicted.push(old);
         }
         #[cfg(target_os = "android")]
         let budget = crate::android_runtime::sound_cache_budget();
@@ -182,8 +186,10 @@ impl SoundCache {
             };
             if let Some((gone, _)) = self.entries.remove(&oldest) {
                 self.bytes -= Self::size(&gone);
+                evicted.push(gone);
             }
         }
+        evicted
     }
     fn size(samples: &Samples) -> usize {
         samples
@@ -197,6 +203,7 @@ struct Decode {
     file: PathBuf,
     channel: ChannelId,
     looping: bool,
+    stream: bool,
 }
 /// Give a channel waiting on its sound the decoded samples and start it, as
 /// the buffer future attaching and playing the source. A source stopped or
@@ -421,29 +428,20 @@ impl Backend for MixerBackend {
             return;
         }
         let (namespace, path) = sound.path();
-        let file = self.root.join("assets").join(namespace).join(&path);
         // A looping sound follows its entity in one client's tracking only: each keeps its own.
         if !looping && self.duplicate(channel, (namespace, &path)) {
             return;
         }
         let key = format!("{namespace}:{path}");
-        let cached = self.cache.lock().ok().and_then(|mut c| c.get(&key));
+        // Non-blocking cache probe on the main thread: if the decoder thread briefly
+        // holds the lock during an insert, hand off to the decoder queue (which re-checks
+        // the cache before decoding) rather than stalling the render/game frame.
+        let cached = self.cache.try_lock().ok().and_then(|mut c| c.get(&key));
         if let Some(samples) = cached {
             attach(&self.mixer, channel, samples, looping);
             return;
         }
-        // Cache short streamed sounds (<= 512 KiB on disk, e.g. weather.rain / thunder / portal)
-        // on the shared decoder thread so rain never spawns dozens of threads or re-demuxes OGG.
-        let cacheable_stream = !sound.stream
-            || fs::metadata(&file).is_ok_and(|m| m.len() <= 512 * 1024);
-        if !cacheable_stream {
-            let mixer = self.mixer.clone();
-            std::thread::spawn(move || {
-                let samples = decode(&file).map(|(s, r)| (Arc::new(s), r));
-                attach(&mixer, channel, samples, looping);
-            });
-            return;
-        }
+        let file = self.root.join("assets").join(namespace).join(&path);
         let decoder = self.decoder.get_or_insert_with(|| {
             let (send, receive) = std::sync::mpsc::channel::<Decode>();
             let (mixer, cache) = (self.mixer.clone(), self.cache.clone());
@@ -451,15 +449,32 @@ impl Backend for MixerBackend {
                 .name("sound decoder".into())
                 .spawn(move || {
                     for job in receive {
-                        // Queued twice before the first decode finished.
+                        // Queued twice before the first decode finished (or main-thread try_lock missed).
                         let cached = cache.lock().ok().and_then(|mut c| c.get(&job.key));
-                        let samples = cached.unwrap_or_else(|| {
-                            let samples = decode(&job.file).map(|(s, r)| (Arc::new(s), r));
-                            if let Ok(mut c) = cache.lock() {
-                                c.insert(job.key, samples.clone());
-                            }
-                            samples
-                        });
+                        if let Some(samples) = cached {
+                            attach(&mixer, job.channel, samples, job.looping);
+                            continue;
+                        }
+                        // Check file size off the main thread: long streamed tracks (> 512 KiB,
+                        // e.g. music) decode on their own thread so they never block short SFX,
+                        // while short streamed sounds (rain / thunder / portal) stay cached.
+                        if job.stream
+                            && !fs::metadata(&job.file).is_ok_and(|m| m.len() <= 512 * 1024)
+                        {
+                            let mixer = mixer.clone();
+                            std::thread::spawn(move || {
+                                let samples = decode(&job.file).map(|(s, r)| (Arc::new(s), r));
+                                attach(&mixer, job.channel, samples, job.looping);
+                            });
+                            continue;
+                        }
+                        let samples = decode(&job.file).map(|(s, r)| (Arc::new(s), r));
+                        let evicted = cache
+                            .lock()
+                            .ok()
+                            .map(|mut c| c.insert(job.key, samples.clone()));
+                        // Drop evicted Vec<f32> buffers after releasing the cache mutex.
+                        drop(evicted);
                         attach(&mixer, job.channel, samples, job.looping);
                     }
                 })
@@ -471,6 +486,7 @@ impl Backend for MixerBackend {
             file,
             channel,
             looping,
+            stream: sound.stream,
         });
     }
     /// `alSourceStop`: any state becomes stopped, an initial source too (a
@@ -587,8 +603,9 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
     );
     let shared = cameras.len() > 1;
     let dot = |a: [f64; 3], b: [f64; 3]| (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) as f32;
-    // Gains and pans per source for this buffer.
-    let mut voices: Vec<(ChannelId, [f32; 3], f64)> = Vec::new();
+    // Gains and pans per source for this buffer, reusing the mixer's buffer.
+    let mut voices = std::mem::take(&mut mixer.voices);
+    voices.clear();
     for (id, c) in &mixer.channels {
         let Some((_, source_rate)) = &c.samples else {
             continue;
@@ -638,7 +655,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
         voices.push((*id, [left, right, gain], step));
     }
     mixer.cameras = cameras;
-    for (id, [left, right, gain], step) in voices {
+    for &(id, [left, right, gain], step) in &voices {
         let Some(c) = mixer.channels.get_mut(&id) else {
             continue;
         };
@@ -668,6 +685,7 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
             c.position += step;
         }
     }
+    mixer.voices = voices;
     // Limit the whole buffer together, preserving waveform and stereo balance
     // instead of flattening each overloaded sample; release over 200 ms
     // (OpenAL Soft's output limiter, `ALC_OUTPUT_LIMITER_SOFT`, releases

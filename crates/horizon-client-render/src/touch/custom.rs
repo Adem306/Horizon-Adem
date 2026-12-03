@@ -164,72 +164,110 @@ impl CustomButton {
         out.sort_by_key(|t| Self::token_dispatch_priority(t));
         out
     }
+    pub fn label_cow(&self) -> std::borrow::Cow<'_, str> {
+        let custom = self.custom_label.trim();
+        if !custom.is_empty() {
+            return std::borrow::Cow::Borrowed(custom);
+        }
+        let mut toks: [&str; 4] = [""; 4];
+        let mut count = 0usize;
+        for t in [
+            self.key.as_str(),
+            self.second_key.as_str(),
+            self.third_key.as_str(),
+            self.fourth_key.as_str(),
+        ] {
+            if !t.is_empty()
+                && t != "key.keyboard.unknown"
+                && Self::valid_token(t)
+                && !toks[..count].contains(&t)
+            {
+                toks[count] = t;
+                count += 1;
+            }
+        }
+        if count == 0 {
+            return std::borrow::Cow::Borrowed("Button");
+        }
+        if count == 1 {
+            return match friendly_token_name_cow(toks[0]) {
+                std::borrow::Cow::Borrowed(s) => std::borrow::Cow::Borrowed(s),
+                std::borrow::Cow::Owned(s) => std::borrow::Cow::Owned(s),
+            };
+        }
+        toks[..count].sort_by_key(|t| Self::token_dispatch_priority(t));
+        let mut out = String::new();
+        for (i, tok) in toks[..count].iter().enumerate() {
+            if i > 0 {
+                out.push('+');
+            }
+            out.push_str(&friendly_token_name_cow(tok));
+        }
+        std::borrow::Cow::Owned(out)
+    }
     pub fn label(&self) -> String {
-        if !self.custom_label.trim().is_empty() {
-            return self.custom_label.trim().to_owned();
-        }
-        let tokens = self.active_tokens();
-        if tokens.is_empty() {
-            return "Button".into();
-        }
-        let parts: Vec<String> = tokens.iter().map(|t| friendly_token_name(t)).collect();
-        parts.join("+")
+        self.label_cow().into_owned()
     }
 }
 
-pub fn friendly_token_name(token: &str) -> String {
+pub fn friendly_token_name_cow(token: &str) -> std::borrow::Cow<'static, str> {
+    use std::borrow::Cow;
     match token {
-        "" | "key.keyboard.unknown" => "Unassigned".into(),
-        "key.mouse.left" => "LMB (Attack)".into(),
-        "key.mouse.right" => "RMB (Use)".into(),
-        "key.mouse.middle" => "MMB (Pick)".into(),
-        "key.mouse.4" => "Mouse 4".into(),
-        "key.mouse.5" => "Mouse 5".into(),
-        "mouse.scroll.up" => "Wheel Up".into(),
-        "mouse.scroll.down" => "Wheel Down".into(),
-        "mouse.virtual.toggle" => "Virtual Mouse".into(),
-        "mouse.look" => "Mouse Look".into(),
+        "" | "key.keyboard.unknown" => Cow::Borrowed("Unassigned"),
+        "key.mouse.left" => Cow::Borrowed("LMB (Attack)"),
+        "key.mouse.right" => Cow::Borrowed("RMB (Use)"),
+        "key.mouse.middle" => Cow::Borrowed("MMB (Pick)"),
+        "key.mouse.4" => Cow::Borrowed("Mouse 4"),
+        "key.mouse.5" => Cow::Borrowed("Mouse 5"),
+        "mouse.scroll.up" => Cow::Borrowed("Wheel Up"),
+        "mouse.scroll.down" => Cow::Borrowed("Wheel Down"),
+        "mouse.virtual.toggle" => Cow::Borrowed("Virtual Mouse"),
+        "mouse.look" => Cow::Borrowed("Mouse Look"),
         _ => {
             if let Some(name) = token.strip_prefix("action:") {
                 let tr = crate::text::Text::translate(name, &[]).plain();
                 if tr == name || tr.starts_with("key.") {
                     match name {
-                        "key.attack" => "Attack / Mine".into(),
-                        "key.use" => "Use / Place".into(),
-                        "key.forward" => "Walk Forward".into(),
-                        "key.left" => "Strafe Left".into(),
-                        "key.back" => "Walk Back".into(),
-                        "key.right" => "Strafe Right".into(),
-                        "key.jump" => "Jump".into(),
-                        "key.sneak" => "Sneak".into(),
-                        "key.sprint" => "Sprint".into(),
-                        "key.drop" => "Drop Item".into(),
-                        "key.inventory" => "Inventory".into(),
-                        "key.chat" => "Open Chat".into(),
-                        "key.playerlist" => "Player List".into(),
-                        "key.pickItem" => "Pick Block".into(),
-                        "key.command" => "Command /".into(),
-                        "key.toggleGui" => "Hide HUD (F1)".into(),
-                        "key.screenshot" => "Screenshot (F2)".into(),
-                        "key.togglePerspective" => "Perspective (F5)".into(),
-                        "key.swapOffhand" => "Swap Hands (F)".into(),
-                        "key.advancements" => "Advancements (L)".into(),
-                        "key.debug.overlay" => "Debug Info (F3)".into(),
-                        other => other.trim_start_matches("key.").into(),
+                        "key.attack" => Cow::Borrowed("Attack / Mine"),
+                        "key.use" => Cow::Borrowed("Use / Place"),
+                        "key.forward" => Cow::Borrowed("Walk Forward"),
+                        "key.left" => Cow::Borrowed("Strafe Left"),
+                        "key.back" => Cow::Borrowed("Walk Back"),
+                        "key.right" => Cow::Borrowed("Strafe Right"),
+                        "key.jump" => Cow::Borrowed("Jump"),
+                        "key.sneak" => Cow::Borrowed("Sneak"),
+                        "key.sprint" => Cow::Borrowed("Sprint"),
+                        "key.drop" => Cow::Borrowed("Drop Item"),
+                        "key.inventory" => Cow::Borrowed("Inventory"),
+                        "key.chat" => Cow::Borrowed("Open Chat"),
+                        "key.playerlist" => Cow::Borrowed("Player List"),
+                        "key.pickItem" => Cow::Borrowed("Pick Block"),
+                        "key.command" => Cow::Borrowed("Command /"),
+                        "key.toggleGui" => Cow::Borrowed("Hide HUD (F1)"),
+                        "key.screenshot" => Cow::Borrowed("Screenshot (F2)"),
+                        "key.togglePerspective" => Cow::Borrowed("Perspective (F5)"),
+                        "key.swapOffhand" => Cow::Borrowed("Swap Hands (F)"),
+                        "key.advancements" => Cow::Borrowed("Advancements (L)"),
+                        "key.debug.overlay" => Cow::Borrowed("Debug Info (F3)"),
+                        other => Cow::Owned(other.trim_start_matches("key.").to_owned()),
                     }
                 } else {
-                    tr
+                    Cow::Owned(tr)
                 }
             } else {
                 let d = crate::keybinds::display_name(token).plain();
                 if d.starts_with("key.keyboard.") {
-                    token.trim_start_matches("key.keyboard.").to_uppercase()
+                    Cow::Owned(token.trim_start_matches("key.keyboard.").to_uppercase())
                 } else {
-                    d
+                    Cow::Owned(d)
                 }
             }
         }
     }
+}
+
+pub fn friendly_token_name(token: &str) -> String {
+    friendly_token_name_cow(token).into_owned()
 }
 
 pub fn choices(raw_keys: bool) -> Vec<(String, String)> {
@@ -371,9 +409,26 @@ impl TouchControls {
         }
     }
     pub fn custom_at(&self, point: [f32; 2]) -> Option<usize> {
+        let aspect = self.aspect();
+        let in_editor = self.editor.is_some();
+        let is_goy_global = self.settings.control_style == layout::ControlStyle::GoyControl;
         (0..self.settings.custom_buttons.len()).rev().find(|&i| {
-            self.custom_visible_for_state(i, self.in_menu)
-                && layout::contains(self.custom_placement(i).rect(self.aspect()), point)
+            let p = self.custom_placement(i);
+            let is_goy = is_goy_global || p.use_goy_style;
+            if p.opacity <= 0.0 && !is_goy {
+                return false;
+            }
+            if !in_editor {
+                let vis = if self.in_menu {
+                    p.visible_in_menu
+                } else {
+                    p.visible_in_game
+                };
+                if !vis {
+                    return false;
+                }
+            }
+            layout::contains(p.rect(aspect), point)
         })
     }
     fn is_token_held_anywhere(&self, tok: &str) -> bool {
@@ -384,7 +439,7 @@ impl TouchControls {
                 self.settings
                     .custom_buttons
                     .get(idx)
-                    .is_some_and(|b| b.active_tokens().iter().any(|t| t == tok))
+                    .is_some_and(|b| b.active_token_slices().any(|t| t == tok))
             })
     }
     fn release_custom_finger_key(&mut self, id: u64) {
@@ -422,13 +477,12 @@ impl TouchControls {
             // toggles or lights up Button B even if both bind the same key/action.
             let was_latched = self.latched_custom_buttons.contains(&index);
             if !was_latched {
-                let to_emit: Vec<(String, bool)> = active
-                    .iter()
-                    .filter(|tok| !self.is_token_held_anywhere(tok))
-                    .map(|tok| (tok.clone(), true))
-                    .collect();
+                for tok in &active {
+                    if !self.is_token_held_anywhere(tok) {
+                        self.custom_events.push((tok.clone(), true));
+                    }
+                }
                 self.latched_custom_buttons.insert(index);
-                self.custom_events.extend(to_emit);
             } else {
                 self.latched_custom_buttons.remove(&index);
                 for tok in active.into_iter().rev() {
@@ -469,13 +523,12 @@ impl TouchControls {
         // Ref-counted hold activation: emit press only when a token transitions 0 -> 1
         // so pressing Button B while Button A already holds the same key never fires a
         // duplicate press event or breaks Button A's ownership.
-        let to_emit: Vec<(String, bool)> = active
-            .iter()
-            .filter(|tok| !self.is_token_held_anywhere(tok))
-            .map(|tok| (tok.clone(), true))
-            .collect();
+        for tok in &active {
+            if !self.is_token_held_anywhere(tok) {
+                self.custom_events.push((tok.clone(), true));
+            }
+        }
         self.custom_fingers.insert(id, active);
-        self.custom_events.extend(to_emit);
 
         if placement.passthrough && !self.in_menu {
             self.passthrough_fingers.insert(id);
@@ -550,6 +603,34 @@ impl TouchControls {
                 .is_some_and(|(r, _)| !matches!(r, Role::Look { .. }))
         {
             return false;
+        }
+
+        let mode_idx = self.settings.mode.index();
+        if !owned_by_custom {
+            let any_swipeable = self
+                .settings
+                .custom_buttons
+                .iter()
+                .any(|b| b.layouts[mode_idx].swipeable);
+            if !any_swipeable {
+                return false;
+            }
+        } else if let Some(old_idx) = self.custom_swipe_btn.get(&id).copied()
+            && !self
+                .settings
+                .custom_buttons
+                .get(old_idx)
+                .is_some_and(|b| b.layouts[mode_idx].swipeable)
+        {
+            if !self.in_menu
+                && self
+                    .fingers
+                    .get(&id)
+                    .is_some_and(|(r, _)| matches!(r, Role::Look { .. }))
+            {
+                return false;
+            }
+            return true;
         }
 
         // Moving finger (`!started && !ended`): interpolate along `prev -> point` so even very fast
@@ -661,22 +742,29 @@ impl TouchControls {
         if hud_scale <= 0.001 && self.editor.is_none() {
             return;
         }
+        let in_editor = self.editor.is_some();
+        let aspect = self.aspect();
+        let is_goy_global = self.settings.control_style == layout::ControlStyle::GoyControl;
         for (i, button) in self.settings.custom_buttons.iter().enumerate() {
-            if self.editor.is_none() && !self.custom_visible_for_state(i, self.in_menu) {
-                continue;
-            }
             let p = self.custom_placement(i);
-            let is_goy =
-                self.settings.control_style == layout::ControlStyle::GoyControl || p.use_goy_style;
-            if is_goy && self.goy_rendered_by_ui && self.editor.is_none() {
-                continue;
+            let is_goy = is_goy_global || p.use_goy_style;
+            if !in_editor {
+                if p.opacity <= 0.0 && !is_goy {
+                    continue;
+                }
+                let vis = if self.in_menu {
+                    p.visible_in_menu
+                } else {
+                    p.visible_in_game
+                };
+                if !vis {
+                    continue;
+                }
+                if is_goy && self.goy_rendered_by_ui {
+                    continue;
+                }
             }
-            let [nx, ny, nw, nh] = p.rect(self.aspect());
-            let rect = [nx * b.width, ny * b.height, nw * b.width, nh * b.height];
-            let held = self.custom_button_held(i);
-            let toggled = self.custom_button_toggled(i);
-            let pressed = held || toggled;
-            let base_opacity = if self.editor.is_some() {
+            let base_opacity = if in_editor {
                 p.opacity.max(0.25)
             } else {
                 p.opacity
@@ -685,14 +773,20 @@ impl TouchControls {
             if opacity <= 0.001 {
                 continue;
             }
+            let [nx, ny, nw, nh] = p.rect(aspect);
+            let rect = [nx * b.width, ny * b.height, nw * b.width, nh * b.height];
+            let held = self.custom_button_held(i);
+            let toggled = self.custom_button_toggled(i);
+            let pressed = held || toggled;
+            let label = button.label_cow();
             if is_goy {
-                draw_goy_static_button(b, a, rect, &p, &button.label(), held, toggled, opacity);
+                draw_goy_static_button(b, a, rect, &p, &label, held, toggled, opacity);
             } else {
                 text_button(
                     b,
                     a,
                     rect,
-                    &button.label(),
+                    &label,
                     pressed,
                     rgba(255, 255, 255, (opacity * 255.0).round() as u8),
                     true,

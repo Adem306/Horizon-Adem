@@ -18,7 +18,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::io::{Cursor, Read};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{
+    Mutex, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "android")]
@@ -151,6 +154,8 @@ struct DynamicRuntimeState {
 }
 
 static DYNAMIC_RUNTIME: OnceLock<Mutex<DynamicRuntimeState>> = OnceLock::new();
+static DYNAMIC_MODS_INITIALIZED: AtomicBool = AtomicBool::new(false);
+static DYNAMIC_SCAN_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
 fn runtime() -> &'static Mutex<DynamicRuntimeState> {
     DYNAMIC_RUNTIME.get_or_init(|| Mutex::new(DynamicRuntimeState::default()))
@@ -447,21 +452,17 @@ pub(super) fn parse_dynamic_hnmod(path: &std::path::Path) -> Option<DynamicHnmod
     })
 }
 
-fn ensure_dynamic_mods_loaded(game: &Game<'_>, force: bool) {
-    let _ = game;
-    let mut guard = match runtime().lock() {
-        Ok(g) => g,
-        Err(p) => p.into_inner(),
+/// Scans profile mod directories, transpiles any raw `.jar`s, and parses `.hmod` bundles
+/// without holding `DYNAMIC_RUNTIME` during filesystem I/O so gameplay/render threads
+/// never block on disk or ZIP work.
+fn scan_dynamic_mods_unlocked() {
+    let existing_cache = {
+        let guard = match runtime().lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        guard.file_cache.clone()
     };
-    let now = Instant::now();
-    if !force {
-        if let Some(last) = guard.last_scan {
-            if now.duration_since(last) < Duration::from_secs(30) {
-                return;
-            }
-        }
-    }
-    guard.last_scan = Some(now);
 
     let roots = candidate_profile_roots();
 
@@ -515,13 +516,13 @@ fn ensure_dynamic_mods_loaded(game: &Game<'_>, force: bool) {
     }
     hnmod_paths.sort_by(|a, b| a.1.cmp(&b.1));
 
+    let mut next_cache = existing_cache;
     let mut discovered = BTreeMap::new();
     for (root, path) in hnmod_paths {
         let meta = fs::metadata(&path).ok();
         let file_len = meta.as_ref().map_or(0, std::fs::Metadata::len);
         let file_mtime = meta.as_ref().and_then(|m| m.modified().ok());
-        let cached = guard
-            .file_cache
+        let cached = next_cache
             .get(&path)
             .filter(|(len, mtime, _)| *len == file_len && *mtime == file_mtime)
             .map(|(_, _, parsed)| parsed.clone());
@@ -549,28 +550,83 @@ fn ensure_dynamic_mods_loaded(game: &Game<'_>, force: bool) {
                 }
                 let parsed = parse_dynamic_hnmod(&path);
                 if let Some(p) = &parsed {
-                    guard
-                        .file_cache
-                        .insert(path.clone(), (file_len, file_mtime, p.clone()));
+                    next_cache.insert(path.clone(), (file_len, file_mtime, p.clone()));
                 }
                 parsed
             }
         };
-        if let Some(mut parsed) = parsed_opt {
+        if let Some(parsed) = parsed_opt {
             if matches!(
                 parsed.id.as_str(),
                 "zoom" | "minimap" | "recipes" | "smartf3"
             ) {
                 continue;
             }
-            if let Some(prev) = guard.mods.get(&parsed.id) {
-                parsed.zoom_held = prev.zoom_held;
-                parsed.vein_key_held = prev.vein_key_held;
-            }
             discovered.entry(parsed.id.clone()).or_insert(parsed);
         }
     }
+
+    let mut guard = match runtime().lock() {
+        Ok(g) => g,
+        Err(p) => p.into_inner(),
+    };
+    for (id, parsed) in &mut discovered {
+        if let Some(prev) = guard.mods.get(id) {
+            parsed.zoom_held = prev.zoom_held;
+            parsed.vein_key_held = prev.vein_key_held;
+        }
+    }
+    guard.file_cache = next_cache;
     guard.mods = discovered;
+    guard.last_scan = Some(Instant::now());
+    DYNAMIC_MODS_INITIALIZED.store(true, Ordering::Release);
+}
+
+fn spawn_dynamic_mods_scan() {
+    if DYNAMIC_SCAN_IN_PROGRESS
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    if std::thread::Builder::new()
+        .name("horizon-dyn-mods".into())
+        .spawn(|| {
+            scan_dynamic_mods_unlocked();
+            DYNAMIC_SCAN_IN_PROGRESS.store(false, Ordering::Release);
+        })
+        .is_err()
+    {
+        DYNAMIC_SCAN_IN_PROGRESS.store(false, Ordering::Release);
+    }
+}
+
+fn ensure_dynamic_mods_loaded(game: &Game<'_>, force: bool) {
+    if force {
+        scan_dynamic_mods_unlocked();
+        return;
+    }
+    // Fast-path during active gameplay: never lock, poll disk, or run JAR transpilation
+    // on the game tick or render thread while walking around in a world.
+    let initialized = DYNAMIC_MODS_INITIALIZED.load(Ordering::Acquire);
+    let in_world = game.player.is_some() && game.title.is_none();
+    if initialized && in_world {
+        return;
+    }
+    if !initialized {
+        spawn_dynamic_mods_scan();
+        return;
+    }
+    // Outside active world gameplay (title/menus), refresh asynchronously at most every 30s.
+    let due = match runtime().try_lock() {
+        Ok(guard) => guard
+            .last_scan
+            .is_none_or(|last| last.elapsed() >= Duration::from_secs(30)),
+        Err(_) => false,
+    };
+    if due {
+        spawn_dynamic_mods_scan();
+    }
 }
 
 // ============================================================================

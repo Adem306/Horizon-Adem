@@ -292,6 +292,21 @@ pub(super) fn baby_index(kind: &str) -> Option<u8> {
 /// The variant and look entries of `mob_meta`'s mobs (registry holders, the
 /// fish's, the bee's, the copper golem's weathering...), in a match of their
 /// own: `mob_meta`'s arms hold these mobs' other entries.
+/// Zero-allocation lookup for `hub.registry_id(registry, "minecraft:{name}")`.
+fn registry_id_mc(hub: &Hub, registry: &str, name: &str) -> Option<i32> {
+    const PREFIX: &[u8] = b"minecraft:";
+    let total = PREFIX.len() + name.len();
+    if total <= 96 {
+        let mut buf = [0u8; 96];
+        buf[..PREFIX.len()].copy_from_slice(PREFIX);
+        buf[PREFIX.len()..total].copy_from_slice(name.as_bytes());
+        if let Ok(key) = std::str::from_utf8(&buf[..total]) {
+            return hub.registry_id(registry, key);
+        }
+    }
+    hub.registry_id(registry, &format!("minecraft:{name}"))
+}
+
 fn mob_variant_meta(
     m: &Mob,
     hub: &Hub,
@@ -299,7 +314,7 @@ fn mob_variant_meta(
     defaults: &mut Vec<(u8, i32, Value)>,
 ) {
     let (kind, e) = (m.kind.id.as_str(), &m.extra);
-    let id = |registry: &str, name: &str| hub.registry_id(registry, &format!("minecraft:{name}"));
+    let id = |registry: &str, name: &str| registry_id_mc(hub, registry, name);
     match kind {
         // Axolotl.DATA_VARIANT (after AgeableMob's two).
         "minecraft:axolotl" => {
@@ -336,7 +351,7 @@ fn mob_variant_meta(
             {
                 meta.push((index, serializer, Value::Id(v)));
             }
-            if let Some(v) = id(registry, "temperate") {
+            if let Some(v) = hub.registry_id(registry, "minecraft:temperate") {
                 defaults.push((index, serializer, Value::Id(v)));
             }
         }
@@ -519,7 +534,7 @@ fn mob_meta(
         }
     }
     let e = &m.extra;
-    let id = |registry: &str, name: &str| hub.registry_id(registry, &format!("minecraft:{name}"));
+    let id = |registry: &str, name: &str| registry_id_mc(hub, registry, name);
     mob_variant_meta(m, hub, meta, defaults);
     match kind {
         "minecraft:guardian" | "minecraft:elder_guardian" => {
@@ -2218,19 +2233,23 @@ impl Game<'_> {
             // (`ChunkHolder.broadcastChanges` in `tick_level` below): the
             // guest re-runs a piston's `triggerEvent` while its level still
             // has the blocks as they were before the move.
-            for (pos, b0, b1, state) in std::mem::take(&mut self.lan_block_events) {
-                host.hub.block_event(pos, b0, b1, state);
+            if !self.lan_block_events.is_empty() {
+                for (pos, b0, b1, state) in std::mem::take(&mut self.lan_block_events) {
+                    host.hub.block_event(pos, b0, b1, state);
+                }
             }
             let entities = states.as_slice();
             // An entity that left the level since the last tick (a snowball
             // that hit) is dropped by the tracker below: its event goes out
             // first, as `Level.broadcastEntityEvent` precedes the discard.
-            let (gone, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lan_entity_events)
-                .into_iter()
-                .partition(|(id, ..)| !entities.iter().any(|e| e.id == *id));
-            self.lan_entity_events = later;
-            for (id, event, at) in gone {
-                host.hub.entity_event(id, event, at);
+            if !self.lan_entity_events.is_empty() {
+                let (gone, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lan_entity_events)
+                    .into_iter()
+                    .partition(|(id, ..)| !entities.iter().any(|e| e.id == *id));
+                self.lan_entity_events = later;
+                for (id, event, at) in gone {
+                    host.hub.entity_event(id, event, at);
+                }
             }
             host.hub.far_level(&self.save);
             let spawn = self.spawn.map_or([0.5, 80.0, 0.5], |s| [s.x, s.y, s.z]);
@@ -2771,32 +2790,39 @@ impl Game<'_> {
         // distance + 1) and those chunks' lit neighbours.
         let radius = host.hub.config.view_distance + 1;
         let rule = self.ui.rules.bool("spectators_generate_chunks");
-        self.streaming.extra = host
-            .hub
-            .guests
-            .iter()
-            .filter(|g| host.hub.here(g) && super::game_mode::loads_chunks(rule, g.spectator()))
-            .map(|g| (g.chunk(), radius))
-            .chain(
-                self.arrival_chunks(self.dim)
-                    .into_iter()
-                    // An arrival keeps only its landing spot lit enough to
-                    // resolve (the 3x3 `resolve_arrivals` checks), where it
-                    // then ticks without a player.
-                    .map(|chunk| (chunk, 1)),
-            )
-            // A portal ticket keeps the area around the exit loaded and
-            // ticking (its entity-ticking chunks and their neighbours).
-            .chain(
-                self.portal_ticket_chunks(self.dim)
-                    .into_iter()
-                    .map(|chunk| (chunk, 1)),
-            )
-            .collect();
+        self.streaming.extra.clear();
+        self.streaming.extra.extend(
+            host.hub
+                .guests
+                .iter()
+                .filter(|g| host.hub.here(g) && super::game_mode::loads_chunks(rule, g.spectator()))
+                .map(|g| (g.chunk(), radius))
+                .chain(
+                    self.arrival_chunks(self.dim)
+                        .into_iter()
+                        // An arrival keeps only its landing spot lit enough to
+                        // resolve (the 3x3 `resolve_arrivals` checks), where it
+                        // then ticks without a player.
+                        .map(|chunk| (chunk, 1)),
+                )
+                // A portal ticket keeps the area around the exit loaded and
+                // ticking (its entity-ticking chunks and their neighbours).
+                .chain(
+                    self.portal_ticket_chunks(self.dim)
+                        .into_iter()
+                        .map(|chunk| (chunk, 1)),
+                ),
+        );
     }
 
     /// The guests' models, for the host to see them.
     fn lan_update_models(&mut self, host: &mut LanHost) {
+        if self.player.is_none() {
+            if !host.models.is_empty() {
+                host.models.clear();
+            }
+            return;
+        }
         let Some(kind) = self.res.player_type().clone() else {
             return;
         };

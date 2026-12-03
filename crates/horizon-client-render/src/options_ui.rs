@@ -3681,13 +3681,13 @@ impl OptionsUi {
                 true,
             );
             let lines = atlas.font.split(&Text::literal(error), (w - 50.0).max(1.0));
-            let limit = ((h - 110.0) / 9.0).max(1.0) as usize;
+            let limit = ((h - 110.0) / 11.0).max(1.0) as usize;
             for (i, line) in lines.iter().take(limit).enumerate() {
                 batch.text_styled(
                     atlas,
                     line,
                     ((w - atlas.font.width_text(line)) / 2.0).floor(),
-                    60.0 + i as f32 * 9.0,
+                    60.0 + i as f32 * 11.0,
                     u32::MAX,
                     true,
                 );
@@ -3923,14 +3923,14 @@ impl OptionsUi {
                     );
                     crate::widgets::target_as(rect, crate::widgets::Kind::Row);
                     if *selected || is_focused {
-                        batch.fill(atlas, wd.x, wd.y, wd.w, wd.h, u32::MAX);
+                        batch.fill(atlas, wd.x, wd.y, wd.w, wd.h, rgba(52, 211, 153, 255));
                         batch.fill(
                             atlas,
-                            wd.x + 1.0,
-                            wd.y + 1.0,
-                            wd.w - 2.0,
-                            wd.h - 2.0,
-                            rgba(0, 0, 0, 255),
+                            wd.x + 2.0,
+                            wd.y + 2.0,
+                            (wd.w - 4.0).max(0.0),
+                            (wd.h - 4.0).max(0.0),
+                            rgba(14, 22, 32, 242),
                         );
                     }
                     let tw = atlas.font.width_text(label);

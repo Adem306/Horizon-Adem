@@ -29,7 +29,14 @@ impl Game<'_> {
             && self.player.is_some()
             && !self.spectator()
             && !opaque(self.res.facts().get(self.world.block(at[0], at[1], at[2]))))
-        .then(|| Culler::new(camera.to_array(), 8_192));
+        .then(|| {
+            let budget = if cfg!(target_os = "android") {
+                2_048
+            } else {
+                8_192
+            };
+            Culler::new(camera.to_array(), budget)
+        });
     }
 
     /// Use complete generated geometry so equipment, animation and custom
@@ -38,22 +45,30 @@ impl Game<'_> {
         let Some(culler) = &self.entity_culler else {
             return;
         };
+        let renderer = self.renderer.as_ref();
+        let bottom_y = self.world.bottom_y();
+        let mut last_section: Option<((i32, i32, i32), bool)> = None;
         let hidden = culler.hidden(vertices, start, |pos| {
             let state = self.world.block(pos[0], pos[1], pos[2]);
             if !opaque(self.res.facts().get(state)) {
                 return false;
             }
-            let Some(y) = pos[1].checked_sub(self.world.bottom_y()) else {
+            let Some(y) = pos[1].checked_sub(bottom_y) else {
                 return false;
             };
             let section = (pos[0] >> 4, y.div_euclid(16), pos[2] >> 4);
+            if let Some((cached, ready)) = last_section
+                && cached == section
+            {
+                return ready;
+            }
             // Newly edited or not-yet-uploaded terrain is not an occluder.
-            self.renderer
-                .as_ref()
-                .is_some_and(|r| r.has_section(section))
+            let ready = renderer.is_some_and(|r| r.has_section(section))
                 && !self.world.dirty_sections.contains(&section)
                 && !self.streaming.is_meshing(section)
-                && !self.pending_uploads.iter().any(|(key, _)| *key == section)
+                && !self.pending_upload_keys.contains(&section);
+            last_section = Some((section, ready));
+            ready
         });
         // A shader pack's shadow pass still draws what the camera cannot see.
         if hidden && !(self.pack_shadow_casters.0 && self.hide_spans_from(start, vertices.len())) {

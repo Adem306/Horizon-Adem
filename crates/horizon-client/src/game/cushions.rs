@@ -33,14 +33,18 @@ use horizon_client::cushion::blocks_in;
 struct PlacementWorld<'a, 'r>(&'a Game<'r>);
 impl horizon_client::cushion::World for PlacementWorld<'_, '_> {
     fn outline_bounds(&self, p: [i32; 3]) -> Option<Aabb> {
-        let boxes = self.0.outline_boxes(p);
-        let mut shape = *boxes.first()?;
-        for b in &boxes[1..] {
-            for k in 0..3 {
-                shape[k] = shape[k].min(b[k]);
-                shape[k + 3] = shape[k + 3].max(b[k + 3]);
+        let state = self.0.world.block(p[0], p[1], p[2]);
+        let mut shape: Option<[f64; 6]> = None;
+        self.0.visit_outline_boxes(p, state, |b| match &mut shape {
+            None => shape = Some(b),
+            Some(s) => {
+                for k in 0..3 {
+                    s[k] = s[k].min(b[k]);
+                    s[k + 3] = s[k + 3].max(b[k + 3]);
+                }
             }
-        }
+        });
+        let shape = shape?;
         Some(Aabb::new(
             Vec3::new(shape[0], shape[1], shape[2]),
             Vec3::new(shape[3], shape[4], shape[5]),
@@ -133,10 +137,13 @@ impl Game<'_> {
         if (name.ends_with("_stairs") || name.ends_with("_slab"))
             && name != "minecraft:petrified_oak_slab"
         {
-            return self
-                .outline_boxes(pos)
-                .iter()
-                .any(|b| aabb(([b[0], b[1], b[2]], [b[3], b[4], b[5]])).intersects(near_plane));
+            let mut hit = false;
+            self.visit_outline_boxes(pos, state, |b| {
+                if !hit && aabb(([b[0], b[1], b[2]], [b[3], b[4], b[5]])).intersects(near_plane) {
+                    hit = true;
+                }
+            });
+            return hit;
         }
         self.state_suffocating(state)
     }

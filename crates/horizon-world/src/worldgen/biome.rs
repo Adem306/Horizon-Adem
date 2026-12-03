@@ -141,6 +141,17 @@ impl<'a> BiomeResolver<'a> {
     ) -> Result<ClimateVolume, BiomeError> {
         Ok(self.climate.sample_volume(context, minimum, extents)?)
     }
+    pub fn prepare_volume_into(
+        &self,
+        context: &mut SamplerContext,
+        minimum: [i32; 3],
+        extents: [i32; 3],
+        reuse: &mut Option<ClimateVolume>,
+    ) -> Result<(), BiomeError> {
+        Ok(self
+            .climate
+            .sample_volume_into(context, minimum, extents, reuse)?)
+    }
     /// Query order shares the same previous-leaf state as scalar resolution.
     pub fn sample_prepared(
         &mut self,

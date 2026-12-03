@@ -33,26 +33,34 @@ fn sample_rgss(uv: vec2<f32>, layer: u32, pixel: vec2<f32>, du: vec2<f32>, dv: v
     let max_texel = max(texel_screen.x, texel_screen.y);
     let min_pixel = min(pixel.x, pixel.y);
     let blend = smoothstep(min_pixel, min_pixel * 2.0, max_texel);
+    if blend <= 0.0 {
+        return sample_nearest(uv, layer, pixel, du, dv, texel_screen);
+    }
     let du_len = length(du);
     let dv_len = length(dv);
     let effective = sqrt(min(du_len, dv_len) * max(du_len, dv_len));
     let exact = max(0.0, log2(effective / min_pixel));
     let low = floor(exact);
     let mip_blend = fract(exact);
-    var sum_low = vec4(0.0);
-    var sum_high = vec4(0.0);
     let p0 = uv + vec2<f32>(0.125, 0.375) * pixel;
-    sum_low += sprite_level(p0, layer, low);
-    sum_high += sprite_level(p0, layer, low + 1.0);
     let p1 = uv + vec2<f32>(-0.125, -0.375) * pixel;
-    sum_low += sprite_level(p1, layer, low);
-    sum_high += sprite_level(p1, layer, low + 1.0);
     let p2 = uv + vec2<f32>(0.375, -0.125) * pixel;
-    sum_low += sprite_level(p2, layer, low);
-    sum_high += sprite_level(p2, layer, low + 1.0);
     let p3 = uv + vec2<f32>(-0.375, 0.125) * pixel;
+    var sum_low = sprite_level(p0, layer, low);
+    sum_low += sprite_level(p1, layer, low);
+    sum_low += sprite_level(p2, layer, low);
     sum_low += sprite_level(p3, layer, low);
-    sum_high += sprite_level(p3, layer, low + 1.0);
-    let rgss = mix(sum_low * 0.25, sum_high * 0.25, mip_blend);
+    var rgss = sum_low * 0.25;
+    if mip_blend > 0.0 {
+        let high = low + 1.0;
+        var sum_high = sprite_level(p0, layer, high);
+        sum_high += sprite_level(p1, layer, high);
+        sum_high += sprite_level(p2, layer, high);
+        sum_high += sprite_level(p3, layer, high);
+        rgss = mix(rgss, sum_high * 0.25, mip_blend);
+    }
+    if blend >= 1.0 {
+        return rgss;
+    }
     return mix(sample_nearest(uv, layer, pixel, du, dv, texel_screen), rgss, blend);
 }

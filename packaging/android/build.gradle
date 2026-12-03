@@ -61,3 +61,14 @@ android {
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += '**/*.so' } }
 }
 layout.buildDirectory = file('../../.local/android/gradle-build')
+
+tasks.register('syncThemeFonts', Copy) {
+    from('../../crates/horizon-theme/fonts') {
+        include 'Monocraft*.ttf'
+    }
+    into('../../.local/android/gradle-assets/fonts')
+}
+
+tasks.named('preBuild') {
+    dependsOn('syncThemeFonts')
+}

@@ -203,11 +203,10 @@ impl Game<'_> {
     pub(super) fn before_block(&self, distance: f64) -> bool {
         self.pick_unfiltered().is_none_or(|h| {
             let eye = self.aim().map(|(eye, _)| eye).unwrap_or_default();
-            (0..3)
-                .map(|a| (h.point[a] - eye[a]).powi(2))
-                .sum::<f64>()
-                .sqrt()
-                > distance
+            let dx = h.point[0] - eye[0];
+            let dy = h.point[1] - eye[1];
+            let dz = h.point[2] - eye[2];
+            distance < 0.0 || dx * dx + dy * dy + dz * dz > distance * distance
         })
     }
     /// `ItemFrame.interact` for the frame under the crosshair, or the one a

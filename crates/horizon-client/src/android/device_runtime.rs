@@ -14,8 +14,57 @@ unsafe extern "C" {
     fn dlsym(h: *mut c_void, n: *const c_char) -> *mut c_void;
     fn gettid() -> c_int;
 }
+type SetFrameRateFn = unsafe extern "C" fn(*mut c_void, f32, i8) -> i32;
+type GetHintManagerFn = unsafe extern "C" fn() -> *mut c_void;
+type CreateHintSessionFn = unsafe extern "C" fn(*mut c_void, *const i32, usize, i64) -> *mut c_void;
+type UpdateTargetWorkDurationFn = unsafe extern "C" fn(*mut c_void, i64) -> i32;
+type ReportActualWorkDurationFn = unsafe extern "C" fn(*mut c_void, i64) -> i32;
+type CloseHintSessionFn = unsafe extern "C" fn(*mut c_void);
+
+struct NativeSymbols {
+    set_frame_rate: Option<SetFrameRateFn>,
+    get_hint_manager: Option<GetHintManagerFn>,
+    create_hint_session: Option<CreateHintSessionFn>,
+    update_target_work_duration: Option<UpdateTargetWorkDurationFn>,
+    report_actual_work_duration: Option<ReportActualWorkDurationFn>,
+    close_hint_session: Option<CloseHintSessionFn>,
+}
+
+impl NativeSymbols {
+    fn load(lib: *mut c_void) -> Self {
+        unsafe fn resolve<F>(lib: *mut c_void, name: &std::ffi::CStr) -> Option<F> {
+            if lib.is_null() {
+                return None;
+            }
+            let ptr = unsafe { dlsym(lib, name.as_ptr()) };
+            if ptr.is_null() {
+                None
+            } else {
+                Some(unsafe { std::mem::transmute_copy(&ptr) })
+            }
+        }
+        unsafe {
+            Self {
+                set_frame_rate: resolve(lib, c"ANativeWindow_setFrameRate"),
+                get_hint_manager: resolve(lib, c"APerformanceHint_getManager"),
+                create_hint_session: resolve(lib, c"APerformanceHint_createSession"),
+                update_target_work_duration: resolve(
+                    lib,
+                    c"APerformanceHint_updateTargetWorkDuration",
+                ),
+                report_actual_work_duration: resolve(
+                    lib,
+                    c"APerformanceHint_reportActualWorkDuration",
+                ),
+                close_hint_session: resolve(lib, c"APerformanceHint_closeSession"),
+            }
+        }
+    }
+}
+
 struct Runtime {
-    lib: *mut c_void,
+    _lib: *mut c_void,
+    symbols: NativeSymbols,
     window: usize,
     hz: u16,
     rate_status: i32,
@@ -28,8 +77,11 @@ struct Runtime {
 }
 impl Default for Runtime {
     fn default() -> Self {
+        let lib = unsafe { dlopen(c"libandroid.so".as_ptr(), 2) };
+        let symbols = NativeSymbols::load(lib);
         Self {
-            lib: unsafe { dlopen(c"libandroid.so".as_ptr(), 2) },
+            _lib: lib,
+            symbols,
             window: 0,
             hz: u16::MAX,
             rate_status: -1,
@@ -49,21 +101,10 @@ impl Drop for Runtime {
 }
 thread_local! {static STATE:RefCell<Runtime>=RefCell::new(Runtime::default());}
 impl Runtime {
-    unsafe fn symbol(&self, n: &std::ffi::CStr) -> *mut c_void {
-        if self.lib.is_null() {
-            std::ptr::null_mut()
-        } else {
-            unsafe { dlsym(self.lib, n.as_ptr()) }
-        }
-    }
     fn close_hint(&mut self) {
         if !self.session.is_null() {
-            unsafe {
-                let p = self.symbol(c"APerformanceHint_closeSession");
-                if !p.is_null() {
-                    let f: unsafe extern "C" fn(*mut c_void) = std::mem::transmute(p);
-                    f(self.session);
-                }
+            if let Some(close) = self.symbols.close_hint_session {
+                unsafe { close(self.session) };
             }
             self.session = std::ptr::null_mut();
         }
@@ -86,16 +127,10 @@ pub fn frame(enabled: bool, hz: u16, active: bool) -> Frame {
                     0
                 };
                 if r.window != ptr || r.hz != requested {
-                    unsafe {
-                        let p = r.symbol(c"ANativeWindow_setFrameRate");
-                        r.rate_status = if p.is_null() {
-                            -38
-                        } else {
-                            let f: unsafe extern "C" fn(*mut c_void, f32, i8) -> i32 =
-                                std::mem::transmute(p);
-                            f(ptr as *mut c_void, f32::from(requested), 0)
-                        };
-                    }
+                    r.rate_status = match r.symbols.set_frame_rate {
+                        Some(f) => unsafe { f(ptr as *mut c_void, f32::from(requested), 0) },
+                        None => -38,
+                    };
                     if active {
                         crate::platform::apply_high_refresh_rate(hz);
                     }
@@ -113,16 +148,9 @@ pub fn frame(enabled: bool, hz: u16, active: bool) -> Frame {
         let target = 1_000_000_000i64 / i64::from(if hz == 0 { 120 } else { hz });
         unsafe {
             if r.session.is_null() && !r.hint_failed {
-                let get = r.symbol(c"APerformanceHint_getManager");
-                let create = r.symbol(c"APerformanceHint_createSession");
-                if !get.is_null() && !create.is_null() {
-                    let get: unsafe extern "C" fn() -> *mut c_void = std::mem::transmute(get);
-                    let create: unsafe extern "C" fn(
-                        *mut c_void,
-                        *const i32,
-                        usize,
-                        i64,
-                    ) -> *mut c_void = std::mem::transmute(create);
+                if let (Some(get), Some(create)) =
+                    (r.symbols.get_hint_manager, r.symbols.create_hint_session)
+                {
                     let manager = get();
                     if !manager.is_null() {
                         r.session = create(manager, &gettid(), 1, target);
@@ -132,10 +160,8 @@ pub fn frame(enabled: bool, hz: u16, active: bool) -> Frame {
                 r.target = target;
             }
             if !r.session.is_null() && r.target != target {
-                let p = r.symbol(c"APerformanceHint_updateTargetWorkDuration");
-                if !p.is_null() {
-                    let f: unsafe extern "C" fn(*mut c_void, i64) -> i32 = std::mem::transmute(p);
-                    f(r.session, target);
+                if let Some(update) = r.symbols.update_target_work_duration {
+                    update(r.session, target);
                 }
                 r.target = target;
             }
@@ -151,19 +177,16 @@ impl Drop for Frame {
         if self.enabled {
             STATE.with(|s| {
                 let mut r = s.borrow_mut();
-                if !r.session.is_null() {
-                    unsafe {
-                        let p = r.symbol(c"APerformanceHint_reportActualWorkDuration");
-                        if !p.is_null() {
-                            let f: unsafe extern "C" fn(*mut c_void, i64) -> i32 =
-                                std::mem::transmute(p);
-                            r.adpf_status = f(
-                                r.session,
-                                self.start.elapsed().as_nanos().min(i64::MAX as u128) as i64,
-                            );
-                            r.adpf_reports += 1;
-                        }
-                    }
+                if !r.session.is_null()
+                    && let Some(report) = r.symbols.report_actual_work_duration
+                {
+                    r.adpf_status = unsafe {
+                        report(
+                            r.session,
+                            self.start.elapsed().as_nanos().min(i64::MAX as u128) as i64,
+                        )
+                    };
+                    r.adpf_reports += 1;
                 }
             });
         }

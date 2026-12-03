@@ -2457,7 +2457,7 @@ impl Loading {
             false,
         );
         #[cfg(target_os = "android")]
-        {
+        if !(self.menu.pending.is_some() || android_boot_loading) {
             let size = self.menu_size();
             self.menu.controls.viewport(size[0], size[1]);
             let waiting_for_key =

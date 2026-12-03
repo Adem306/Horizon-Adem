@@ -250,8 +250,12 @@ static DEVICE_MEMORY_MIB: std::sync::atomic::AtomicU32 = std::sync::atomic::Atom
 pub const DEFAULT_CACHE_BUDGET_MIB: u32 = 80;
 /// Absolute upper bound on disposable cache memory (MiB).
 pub const MAX_CACHE_BUDGET_MIB: u32 = 1024;
-/// Low-RAM threshold (4 GB class devices, e.g. 4096 MiB / Helio G85) where strict
-/// single-entry eviction is enforced even under automatic budgeting.
+/// Upper bound on retained empty chunk-section mesh staging buffers (MiB).
+/// `MeshPool` retains at most 128 recycled `SectionMesh` buffers (~192–384 KiB each),
+/// so capping the mesh share at 48 MiB prevents allocator thrashing during walking
+/// without starving decoded audio on larger explicit overrides.
+pub const MAX_MESH_CACHE_BUDGET_MIB: u32 = 48;
+/// 4 GB class RAM threshold (e.g. 4096 MiB / Helio G85) for automatic cache budgeting.
 const LOW_RAM_THRESHOLD_MIB: u32 = 4608;
 
 pub fn configure_device_memory_mib(mib: u32) {
@@ -324,11 +328,10 @@ pub fn configure_cache_budget(mib: u32) {
     CACHE_BUDGET_MIB.store(mib.min(MAX_CACHE_BUDGET_MIB), Ordering::Relaxed);
 }
 pub fn cache_budget_overridden() -> bool {
-    if CACHE_BUDGET_MIB.load(Ordering::Relaxed) != 0 {
-        return true;
-    }
-    let ram = DEVICE_MEMORY_MIB.load(Ordering::Relaxed);
-    ram != 0 && ram <= LOW_RAM_THRESHOLD_MIB
+    // Only true when the user explicitly configured a manual cache budget override.
+    // Automatic low-RAM budgeting still enforces `sound_cache_budget()` via LRU eviction
+    // without triggering strict single-entry drops that cause synchronous OGG re-decodes.
+    CACHE_BUDGET_MIB.load(Ordering::Relaxed) != 0
 }
 pub fn mesh_cache_budget() -> usize {
     cache_budgets_for_device(
@@ -347,7 +350,13 @@ pub fn sound_cache_budget() -> usize {
 fn cache_budgets_for_device(configured_mib: u32, device_ram_mib: u32) -> (usize, usize) {
     let effective = effective_cache_budget_mib(configured_mib, device_ram_mib);
     let bytes = effective as usize * (1 << 20);
-    (bytes / 5, bytes - bytes / 5)
+    // Keep the chunk-section mesh staging pool generous (50% of budget up to 48 MiB)
+    // so walking across chunk borders never evicts and re-allocates active SectionMesh
+    // buffers on the Android heap (e.g. 24 MiB mesh + 24 MiB sound on 4 GB devices),
+    // while trimming decoded audio separately without starving active terrain meshes.
+    let max_mesh = MAX_MESH_CACHE_BUDGET_MIB as usize * (1 << 20);
+    let mesh = (bytes / 2).min(max_mesh);
+    (mesh, bytes - mesh)
 }
 #[cfg(test)]
 fn cache_budgets(mib: u32) -> (usize, usize) {
@@ -362,7 +371,7 @@ mod cache_budget_tests {
 
     #[test]
     fn default_preserves_existing_sizes_and_custom_total_is_bounded() {
-        assert_eq!(cache_budgets(0), (16 << 20, 64 << 20));
+        assert_eq!(cache_budgets(0), (40 << 20, 40 << 20));
         assert_eq!(recommended_cache_budget_mib(2048), 32);
         assert_eq!(recommended_cache_budget_mib(4096), 48);
         assert_eq!(recommended_cache_budget_mib(6144), 64);
@@ -370,12 +379,14 @@ mod cache_budget_tests {
         for mib in [1, 16, 32, 64, 128, 1024] {
             let (mesh, sound) = cache_budgets(mib);
             assert_eq!(mesh + sound, mib as usize * (1 << 20));
+            assert!(mesh <= (MAX_MESH_CACHE_BUDGET_MIB as usize) << 20);
         }
     }
 
     #[test]
     fn auto_budget_scales_by_device_memory_class_and_caps_oversized_overrides() {
-        // Automatic mode (configured = 0) scales down for low-RAM classes.
+        // Automatic mode (configured = 0) scales down for low-RAM classes while
+        // protecting terrain mesh staging capacity (16–40 MiB).
         assert_eq!(effective_cache_budget_mib(0, 0), 80);
         assert_eq!(effective_cache_budget_mib(0, 2048), 32);
         assert_eq!(effective_cache_budget_mib(0, 3072), 32);
@@ -390,11 +401,20 @@ mod cache_budget_tests {
         assert_eq!(effective_cache_budget_mib(1024, 8192), 1024);
         assert_eq!(effective_cache_budget_mib(64, 4096), 64);
 
-        // Mesh (20%) + sound (80%) split always sums cleanly to effective budget.
+        // 4 GB (Helio G85): 24 MiB mesh + 24 MiB sound prevents mesh pool thrashing.
         let (mesh_4g, sound_4g) = cache_budgets_for_device(0, 4096);
+        assert_eq!(mesh_4g, 24 << 20);
+        assert_eq!(sound_4g, 24 << 20);
         assert_eq!(mesh_4g + sound_4g, 48 << 20);
-        assert!(mesh_4g < (16 << 20));
-        assert!(sound_4g < (64 << 20));
+
+        // 3 GB: 16 MiB mesh + 16 MiB sound keeps v1.0.1 mesh capacity intact.
+        assert_eq!(cache_budgets_for_device(0, 3072), (16 << 20, 16 << 20));
+        // 6 GB: 32 MiB mesh + 32 MiB sound.
+        assert_eq!(cache_budgets_for_device(0, 6144), (32 << 20, 32 << 20));
+        // 8 GB+: 40 MiB mesh + 40 MiB sound.
+        assert_eq!(cache_budgets_for_device(0, 8192), (40 << 20, 40 << 20));
+        // Large override caps mesh share at 48 MiB and gives remaining headroom to sound.
+        assert_eq!(cache_budgets_for_device(128, 8192), (48 << 20, 80 << 20));
     }
 
     #[test]
@@ -407,29 +427,33 @@ mod cache_budget_tests {
     }
 
     #[test]
-    fn runtime_atomics_apply_device_memory_tier_and_strict_eviction() {
+    fn runtime_atomics_apply_device_memory_tier_without_forced_audio_strict_eviction() {
         let _guard = BUDGET_TEST_LOCK.lock().unwrap();
         configure_cache_budget(0);
         configure_device_memory_mib(0);
         assert!(!cache_budget_overridden());
-        assert_eq!(mesh_cache_budget(), 16 << 20);
-        assert_eq!(sound_cache_budget(), 64 << 20);
+        assert_eq!(mesh_cache_budget(), 40 << 20);
+        assert_eq!(sound_cache_budget(), 40 << 20);
 
-        // 4 GB class device under automatic mode enforces 48 MiB total + strict eviction.
+        // 4 GB class device under automatic mode uses 24 MiB mesh + 24 MiB sound
+        // without forcing strict single-entry audio eviction.
         configure_device_memory_mib(4096);
-        assert!(cache_budget_overridden());
-        assert_eq!(mesh_cache_budget() + sound_cache_budget(), 48 << 20);
+        assert!(!cache_budget_overridden());
+        assert_eq!(mesh_cache_budget(), 24 << 20);
+        assert_eq!(sound_cache_budget(), 24 << 20);
 
-        // 8 GB class device under automatic mode uses 80 MiB without forcing strict single-entry drop.
+        // 8 GB class device under automatic mode uses 40 MiB mesh + 40 MiB sound.
         configure_device_memory_mib(8192);
         assert!(!cache_budget_overridden());
-        assert_eq!(mesh_cache_budget(), 16 << 20);
-        assert_eq!(sound_cache_budget(), 64 << 20);
+        assert_eq!(mesh_cache_budget(), 40 << 20);
+        assert_eq!(sound_cache_budget(), 40 << 20);
 
         // Explicit override sets overridden flag and obeys device ceiling.
         configure_device_memory_mib(3072);
         configure_cache_budget(1024);
         assert!(cache_budget_overridden());
+        assert_eq!(mesh_cache_budget(), 48 << 20);
+        assert_eq!(sound_cache_budget(), 336 << 20);
         assert_eq!(mesh_cache_budget() + sound_cache_budget(), 384 << 20);
 
         // Restore clean defaults for any subsequent tests.

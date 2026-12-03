@@ -148,12 +148,6 @@ const FACE: &str = "    uint hz_q = (uint(gl_VertexIndex) & ~3u) * 6u;\n    \
     }\n";
 
 impl PackAtlas {
-    /// The vertex inputs of a gbuffers program drawing terrain (`TerrainVertex`, terrain.wgsl's
-    /// `vs_terrain` or, for `flat` draws, `vs_terrain_flat`), in atlas coordinates.
-    pub fn terrain_inputs(&self, flat: bool) -> horizon_shaders::GbuffersInputs {
-        self.terrain_inputs_with_ids(flat, flat)
-    }
-
     pub fn terrain_inputs_with_ids(
         &self,
         flat: bool,
