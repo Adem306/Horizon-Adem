@@ -145,6 +145,15 @@ impl Launcher {
                 catalog.status = trimmed.to_owned();
             }
         }
+        let total_ram_mib =
+            horizon_client::android_runtime::detect_and_configure_device_memory_mib();
+        if total_ram_mib > 0 {
+            log::info!(
+                "Android memory class: {} MiB RAM -> recommended cache budget {} MiB",
+                total_ram_mib,
+                horizon_client::android_runtime::recommended_cache_budget_mib(total_ram_mib),
+            );
+        }
         horizon_client::android_runtime::graphics_startup::configure(home.clone());
         if horizon_client::android_runtime::graphics_startup::recover(&home) {
             catalog.config.renderer = crate::catalog::RendererMode::VulkanCompatibility;
@@ -262,6 +271,40 @@ impl Launcher {
         }
     }
 
+    /// Releases launcher-only decoded image caches, catalog listings, and transient
+    /// UI allocations before handing the native window to the game engine.
+    fn release_launcher_memory(&mut self) {
+        horizon_client::ui_theme::release_launcher_caches();
+        self.catalog.icons.clear();
+        self.catalog.icons.shrink_to_fit();
+        self.catalog.enriched_summaries.clear();
+        self.catalog.enriched_summaries.shrink_to_fit();
+        self.catalog.results.clear();
+        self.catalog.results.shrink_to_fit();
+        self.catalog.project_modal = None;
+        self.catalog.modal_worker = None;
+        self.catalog.fm_entries.clear();
+        self.catalog.fm_entries.shrink_to_fit();
+        self.catalog.fm_modal = None;
+        self.targets.clear();
+        self.targets.shrink_to_fit();
+        self.list_targets.clear();
+        self.list_targets.shrink_to_fit();
+        self.control_editor = None;
+        self.chooser = None;
+        self.feedback = None;
+        self.drag = None;
+    }
+
+    /// Rehydrates launcher catalog state, cached icons, wardrobe head, and login
+    /// status when returning from gameplay or recovering from a failed launch.
+    fn rehydrate_launcher_memory(&mut self) {
+        self.catalog.refresh(&self.home);
+        self.catalog.fetch_icons(&self.home);
+        self.refresh_wardrobe_account();
+        self.login.refresh_status();
+    }
+
     fn restore_launcher(&mut self, events: &ActiveEventLoop) {
         if !horizon_client::android_runtime::take_launcher_return() {
             return;
@@ -296,10 +339,9 @@ impl Launcher {
         self.controller_edges = Default::default();
         self.controller_repeat = None;
         self.catalog.config.input_host = horizon_client::android_runtime::input_mode();
-        self.catalog.refresh(&self.home);
-        self.login.refresh_status();
-        crate::diagnostics::heartbeat("returned_to_launcher", || serde_json::json!({}));
         self.catalog.page = Page::Play;
+        self.rehydrate_launcher_memory();
+        crate::diagnostics::heartbeat("returned_to_launcher", || serde_json::json!({}));
         if let Ok(message) = std::fs::read_to_string(self.home.join("android-error.txt")) {
             self.error = Some(message);
         }
@@ -469,6 +511,7 @@ impl Launcher {
             "play_requested",
             || serde_json::json!({"renderer":self.catalog.config.renderer.label(),"resolution_percent":self.catalog.config.render_scale.percent()}),
         );
+        horizon_client::android_runtime::detect_and_configure_device_memory_mib();
         horizon_client::android_runtime::configure_worker_limit(self.catalog.config.worker_limit);
         horizon_client::android_runtime::configure_cache_budget(
             self.catalog.config.cache_budget_mib,
@@ -633,12 +676,13 @@ impl Launcher {
                 gpu_batching: self.catalog.config.renderer == crate::catalog::RendererMode::Vulkan,
             };
             crate::document_store::set_game_active(true);
-            horizon_client::ui_theme::release_launcher_caches();
+            self.release_launcher_memory();
             let game = match crate::game_launch::start(request) {
                 Ok(game) => game,
                 Err(error) => {
                     crate::document_store::set_game_active(false);
                     crate::performance::stop();
+                    self.rehydrate_launcher_memory();
                     return Err(error);
                 }
             };

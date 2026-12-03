@@ -1168,7 +1168,7 @@ class LauncherOverhaulTests(unittest.TestCase):
         game_rs = _read_repo_file("crates/horizon-client/src/game.rs")
         self.assertIn("self.pad.touch.projectile_crosshair = self.touch_projectile_crosshair();", game_rs)
         touch_rs = _read_repo_file("crates/horizon-client-render/src/touch.rs")
-        self.assertIn("let is_custom_passthrough = self.custom_fingers.contains_key(&id);", touch_rs)
+        self.assertIn("self.custom_fingers.contains_key(&id) || self.passthrough_fingers.contains(&id)", touch_rs)
 
         # 2. MCPE Control Editor bright silver fallback plates (never black) & strict MCPE renderer in editor
         self.assertIn("let bg = rgba(186, 190, 198, (u16::from(alpha) * 205 / 255) as u8);", touch_rs)
@@ -1378,7 +1378,8 @@ class LauncherOverhaulTests(unittest.TestCase):
         self.assertIn('"Build Native .so"', lp_rs)
 
         compose_kt = _read_repo_file("packaging/android/compose/HorizonComposeLauncher.kt")
-        self.assertIn("val GoogleSansFontFamily", compose_kt)
+        self.assertIn("fun rememberPixelifySansFontFamily(", compose_kt)
+        self.assertIn("fun HorizonArchiveMigrationNoticeCard(", compose_kt)
         self.assertIn("fun HorizonComposeLauncherApp(", compose_kt)
         self.assertIn("fun AnimatedMaterialYouAuroraBackground(", compose_kt)
 

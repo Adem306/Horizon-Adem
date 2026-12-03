@@ -33,10 +33,13 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 mod osk { pub enum Output { Text(String), Backspace, Enter, Close } }
 mod android_runtime {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     static GPU_BATCHING: AtomicBool = AtomicBool::new(false);
+    static DEVICE_MEMORY_MIB: AtomicU32 = AtomicU32::new(0);
     pub fn configure_gpu(batching: bool) { GPU_BATCHING.store(batching, Ordering::Relaxed); }
     pub fn gpu_batching() -> bool { GPU_BATCHING.load(Ordering::Relaxed) }
+    pub fn configure_device_memory_mib(mib: u32) { DEVICE_MEMORY_MIB.store(mib, Ordering::Relaxed); }
+    pub fn device_memory_mib() -> u32 { DEVICE_MEMORY_MIB.load(Ordering::Relaxed) }
 }
 #[path = "../../../../crates/horizon-client/src/ime_edit.rs"] mod ime_edit;
 #[path = "../../../../crates/horizon-client/src/content_files.rs"] mod content_files;

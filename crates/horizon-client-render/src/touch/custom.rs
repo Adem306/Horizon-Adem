@@ -68,7 +68,8 @@ impl CustomButton {
             0 => &self.key,
             1 => &self.second_key,
             2 => &self.third_key,
-            _ => &self.fourth_key,
+            3 => &self.fourth_key,
+            _ => "",
         }
     }
     pub fn set_event_slot(&mut self, slot: usize, token: String) {
@@ -87,7 +88,8 @@ impl CustomButton {
             }
             1 => self.second_key = normalized,
             2 => self.third_key = normalized,
-            _ => self.fourth_key = normalized,
+            3 => self.fourth_key = normalized,
+            _ => {}
         }
     }
     pub fn token_dispatch_priority(token: &str) -> u8 {
@@ -132,6 +134,16 @@ impl CustomButton {
             | "action:key.right" => 1,
             _ => 2,
         }
+    }
+    pub fn active_token_slices(&self) -> impl Iterator<Item = &str> + '_ {
+        [
+            self.key.as_str(),
+            self.second_key.as_str(),
+            self.third_key.as_str(),
+            self.fourth_key.as_str(),
+        ]
+        .into_iter()
+        .filter(|t| !t.is_empty() && *t != "key.keyboard.unknown" && Self::valid_token(t))
     }
     pub fn active_tokens(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
@@ -266,14 +278,14 @@ impl TouchControls {
         {
             return self.custom_update(id, point, started, ended);
         }
+        if ended {
+            self.custom_last_pos.remove(&id);
+        }
         if started
             && self.custom_at(point).is_none()
             && let Some(token) = self.control_at(point).and_then(Self::inventory_token)
         {
-            let pressed = !self
-                .custom_fingers
-                .values()
-                .any(|toks| toks.iter().any(|v| v == token));
+            let pressed = !self.is_token_held_anywhere(token);
             self.custom_fingers.insert(id, vec![token.into()]);
             self.fingers.insert(id, (Role::Ignore, point));
             if pressed {
@@ -303,10 +315,26 @@ impl TouchControls {
         handled
     }
     pub fn fit_placement(&self, mut p: Placement) -> Placement {
+        let aspect = self.aspect().max(0.1);
+        let wr = if p.width_ratio.is_finite() && p.width_ratio > 0.05 {
+            p.width_ratio
+        } else {
+            1.0
+        };
+        let hr = if p.height_ratio.is_finite() && p.height_ratio > 0.05 {
+            p.height_ratio
+        } else {
+            1.0
+        };
         p.size = (p.size * self.settings.button_scale)
-            .min(self.aspect())
+            .min(aspect / wr)
+            .min(1.0 / hr)
+            .min(aspect)
             .min(1.0);
-        let half = [p.size / self.aspect() / 2.0, p.size / 2.0];
+        let half = [
+            ((p.size * wr) / aspect / 2.0).min(0.5),
+            ((p.size * hr) / 2.0).min(0.5),
+        ];
         for (i, half) in half.into_iter().enumerate() {
             p.center[i] = p.center[i].clamp(half, 1.0 - half);
         }
@@ -416,7 +444,26 @@ impl TouchControls {
                 return true;
             }
             self.passthrough_fingers.insert(id);
-            return false;
+            if !self
+                .fingers
+                .get(&id)
+                .is_some_and(|(r, _)| matches!(r, Role::Look { .. }))
+            {
+                self.fingers.insert(
+                    id,
+                    (
+                        Role::Look {
+                            start: point,
+                            since: Instant::now(),
+                            dragged: false,
+                            held_use: false,
+                            committed: false,
+                        },
+                        point,
+                    ),
+                );
+            }
+            return true;
         }
 
         // Ref-counted hold activation: emit press only when a token transitions 0 -> 1
@@ -477,6 +524,7 @@ impl TouchControls {
                 return true;
             }
             if had_swipe {
+                self.passthrough_fingers.remove(&id);
                 let _ = self.fingers.remove(&id);
                 return true;
             }
@@ -488,6 +536,19 @@ impl TouchControls {
             if let Some(index) = self.custom_at(point) {
                 return self.activate_custom_button_at(id, index, point, false);
             }
+            return false;
+        }
+
+        // Strict pointer ownership: never steal a finger owned by movement, built-in buttons,
+        // shield, or an ignored UI/menu touch.
+        let owned_by_custom =
+            self.custom_fingers.contains_key(&id) || self.custom_swipe_btn.contains_key(&id);
+        if !owned_by_custom
+            && self
+                .fingers
+                .get(&id)
+                .is_some_and(|(r, _)| !matches!(r, Role::Look { .. }))
+        {
             return false;
         }
 
@@ -507,16 +568,17 @@ impl TouchControls {
             let hit = self.custom_at(sample);
             let prev_btn = self.custom_swipe_btn.get(&id).copied();
 
-            // 1. Check if the finger slid out of its previous custom button
+            // 1. Only release when sliding off a `swipeable` button; non-swipeable buttons
+            // keep strict pointer ownership until finger release.
             if let Some(old_idx) = prev_btn
                 && hit != Some(old_idx)
             {
-                let old_swipeable = self.custom_placement(old_idx).swipeable;
-                let new_swipeable = hit.is_some_and(|idx| self.custom_placement(idx).swipeable);
-                if old_swipeable || new_swipeable {
+                if self.custom_placement(old_idx).swipeable {
                     self.release_custom_finger_key(id);
                     self.custom_swipe_btn.remove(&id);
                     swiped_any = true;
+                } else {
+                    continue;
                 }
             }
 
@@ -533,7 +595,10 @@ impl TouchControls {
             }
         }
 
-        if self.custom_fingers.contains_key(&id) || swiped_any {
+        if self.custom_fingers.contains_key(&id)
+            || self.custom_swipe_btn.contains_key(&id)
+            || swiped_any
+        {
             // If Pass-through is enabled in gameplay, allow TouchControls::update to also compute camera look delta!
             if !self.in_menu
                 && self
@@ -547,23 +612,17 @@ impl TouchControls {
         }
         false
     }
-    pub fn held_custom_tokens(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        for tok in self.custom_fingers.values().flat_map(|v| v.iter()) {
-            if !out.contains(tok) {
-                out.push(tok.clone());
-            }
-        }
-        for &idx in &self.latched_custom_buttons {
-            if let Some(btn) = self.settings.custom_buttons.get(idx) {
-                for tok in btn.active_tokens() {
-                    if !out.contains(&tok) {
-                        out.push(tok);
-                    }
-                }
-            }
-        }
-        out
+    pub fn held_custom_tokens(&self) -> impl Iterator<Item = &str> + '_ {
+        self.custom_fingers
+            .values()
+            .flat_map(|v| v.iter().map(String::as_str))
+            .chain(self.latched_custom_buttons.iter().flat_map(|&idx| {
+                self.settings
+                    .custom_buttons
+                    .get(idx)
+                    .into_iter()
+                    .flat_map(|b| b.active_token_slices())
+            }))
     }
     pub fn custom_button_held(&self, index: usize) -> bool {
         self.custom_swipe_btn.values().any(|&idx| idx == index)
@@ -661,7 +720,7 @@ mod tests {
             assert_eq!(t.key_events(), [(token.into(), true)]);
         }
         t.clear_world_gesture();
-        assert_eq!(t.held_custom_tokens().len(), 3);
+        assert_eq!(t.held_custom_tokens().count(), 3);
         assert_eq!(t.poll_state(), PadState::default());
         assert!(t.inventory_update(2, [0.0, 0.0], false, true));
         assert_eq!(t.key_events(), [("action:key.attack".into(), false)]);
@@ -899,5 +958,162 @@ mod tests {
                 ("key.keyboard.1".into(), false),
             ]
         );
+    }
+
+    #[test]
+    fn duplicate_hold_buttons_and_toggle_passthrough_preserve_ownership_without_jitter_or_leak() {
+        let mut t = TouchControls::default();
+        t.viewport(1920, 1080);
+        t.settings.set_control_style(layout::ControlStyle::GoyControl);
+        t.settings.custom_buttons.clear();
+
+        // Two non-toggleable buttons sharing key.mouse.left
+        let mut a = CustomButton::new("key.mouse.left".into(), 0);
+        let mut b = CustomButton::new("key.mouse.left".into(), 1);
+        // A toggleable + passthrough button placed over the left-side joystick zone
+        let mut c = CustomButton::new("key.keyboard.left.shift".into(), 2);
+        for m in 0..3 {
+            a.layouts[m].center = [0.70, 0.50];
+            a.layouts[m].size = 0.10;
+            b.layouts[m].center = [0.85, 0.50];
+            b.layouts[m].size = 0.10;
+            c.layouts[m].center = [0.20, 0.60];
+            c.layouts[m].size = 0.12;
+            c.layouts[m].toggleable = true;
+            c.layouts[m].passthrough = true;
+        }
+        t.settings.custom_buttons.extend([a, b, c]);
+
+        // Hold A: ONLY A highlighted
+        t.update(1, [0.70, 0.50], true, false);
+        assert!(t.custom_button_held(0));
+        assert!(!t.custom_button_held(1));
+        assert_eq!(t.key_events(), [("key.mouse.left".into(), true)]);
+
+        // Hold B while A is held: both highlighted, NO duplicate press event
+        t.update(2, [0.85, 0.50], true, false);
+        assert!(t.custom_button_held(0));
+        assert!(t.custom_button_held(1));
+        assert!(t.key_events().is_empty());
+
+        // Release A: B stays held and key stays down
+        t.update(1, [0.70, 0.50], false, true);
+        assert!(!t.custom_button_held(0));
+        assert!(t.custom_button_held(1));
+        assert!(t.key_events().is_empty());
+
+        // Release B: last holder gone -> key releases
+        t.update(2, [0.85, 0.50], false, true);
+        assert!(!t.custom_button_held(1));
+        assert_eq!(t.key_events(), [("key.mouse.left".into(), false)]);
+
+        // Tap toggleable + passthrough button C over joystick zone:
+        // Must NOT trigger joystick Role::Move, micro-jitter must NOT turn camera,
+        // deliberate drag turns camera, and release cleans up passthrough_fingers!
+        t.update(3, [0.20, 0.60], true, false);
+        assert!(t.custom_button_toggled(2));
+        assert!(t.move_anchor().is_none(), "toggle+passthrough button must not trigger joystick");
+        assert_eq!(t.key_events(), [("key.keyboard.left.shift".into(), true)]);
+        // Tiny micro-jitter (< 0.012) must produce zero camera delta
+        assert_eq!(t.update(3, [0.202, 0.601], false, false), [0.0, 0.0]);
+        // Deliberate drag (> 0.012) turns camera smoothly
+        let delta = t.update(3, [0.24, 0.60], false, false);
+        assert!(delta[0] > 0.0, "expected camera delta on deliberate passthrough drag");
+        // Release finger 3: passthrough_fingers must NOT leak pointer id 3
+        t.update(3, [0.24, 0.60], false, true);
+        assert!(!t.passthrough_fingers.contains(&3));
+    }
+
+    #[test]
+    fn swipeable_custom_button_never_steals_joystick_or_non_swipeable_button_finger() {
+        let mut t = TouchControls::default();
+        t.viewport(1920, 1080);
+        t.settings.set_control_style(layout::ControlStyle::GoyControl);
+        t.settings.custom_buttons.clear();
+
+        let mut non_swipe = CustomButton::new("key.mouse.left".into(), 0);
+        let mut swipe_btn = CustomButton::new("key.keyboard.1".into(), 1);
+        for m in 0..3 {
+            non_swipe.layouts[m].center = [0.70, 0.50];
+            non_swipe.layouts[m].size = 0.10;
+            non_swipe.layouts[m].swipeable = false;
+            non_swipe.layouts[m].passthrough = true;
+            swipe_btn.layouts[m].center = [0.30, 0.60];
+            swipe_btn.layouts[m].size = 0.10;
+            swipe_btn.layouts[m].swipeable = true;
+        }
+        t.settings.custom_buttons.extend([non_swipe, swipe_btn]);
+
+        // 1. Start joystick with finger 1 at [0.15, 0.60], drag right across swipe_btn at [0.30, 0.60]
+        t.update(1, [0.15, 0.60], true, false);
+        assert!(t.move_anchor().is_some());
+        t.update(1, [0.30, 0.60], false, false);
+        assert!(t.move_anchor().is_some(), "joystick finger must not be stolen by swipeable button");
+        assert!(t.key_events().is_empty(), "joystick drag must not fire swipeable button");
+        t.update(1, [0.30, 0.60], false, true);
+
+        // 2. Hold non-swipeable button with finger 2, drag across swipe_btn
+        t.update(2, [0.70, 0.50], true, false);
+        assert_eq!(t.key_events(), [("key.mouse.left".into(), true)]);
+        t.update(2, [0.30, 0.60], false, false);
+        assert!(t.custom_button_held(0), "non-swipeable button must retain pointer ownership");
+        assert!(!t.custom_button_held(1), "swipeable button must not steal from non-swipeable button");
+        assert!(t.key_events().is_empty());
+        t.update(2, [0.30, 0.60], false, true);
+        assert_eq!(t.key_events(), [("key.mouse.left".into(), false)]);
+    }
+
+    #[test]
+    fn rectangular_goy_buttons_stay_inside_viewport_across_aspect_ratios() {
+        for (w, h) in [(2400, 1080), (1920, 1080), (1080, 2400), (720, 1600)] {
+            let mut t = TouchControls::default();
+            t.viewport(w, h);
+            t.settings.set_control_style(layout::ControlStyle::GoyControl);
+            let mut wide = CustomButton::new("key.keyboard.e".into(), 0);
+            for m in 0..3 {
+                wide.layouts[m].center = [0.99, 0.99];
+                wide.layouts[m].size = 0.20;
+                wide.layouts[m].width_ratio = 2.4;
+                wide.layouts[m].height_ratio = 1.6;
+            }
+            t.settings.custom_buttons = vec![wide];
+            let r = t.custom_placement(0).rect(t.aspect());
+            assert!(r[0] >= -1e-4 && r[0] + r[2] <= 1.0 + 1e-4, "{w}x{h} X out of bounds: {r:?}");
+            assert!(r[1] >= -1e-4 && r[1] + r[3] <= 1.0 + 1e-4, "{w}x{h} Y out of bounds: {r:?}");
+        }
+    }
+
+    #[test]
+    fn goy_dpad_and_left_handed_joystick_and_visibility_sync() {
+        let mut t = TouchControls::default();
+        t.viewport(1920, 1080);
+        t.settings.set_control_style(layout::ControlStyle::GoyControl);
+        t.settings.mode = Mode::Dpad;
+        // Empty-screen touch outside D-pad rect must stay Role::Look, not spawn D-pad movement
+        t.update(1, [0.40, 0.40], true, false);
+        assert!(t.move_anchor().is_none(), "D-pad must not spawn from empty-screen touch");
+        t.clear();
+
+        // Left-handed GoyControl FollowFinger mirrors to the right half
+        t.settings.mode = Mode::Crosshair;
+        t.settings.left_handed = true;
+        t.settings.joystick_style.move_area = layout::JoystickMoveArea::FollowFinger;
+        t.settings.custom_buttons.clear();
+        t.update(2, [0.75, 0.60], true, false);
+        assert!(t.move_anchor().is_some(), "left-handed FollowFinger must activate on right side");
+        t.clear();
+
+        // NaN dt in update_visibility must not corrupt hud_opacity_scale
+        t.update_visibility(false, f32::NAN);
+        assert!(t.hud_opacity_scale.is_finite());
+        // Fading all the way to 0 clears latched sprint/controls
+        t.sprint_latched = true;
+        t.latched_controls = 1 << (Control::Jump as u16);
+        for _ in 0..20 {
+            t.update_visibility(false, 0.05);
+        }
+        assert_eq!(t.hud_opacity_scale, 0.0);
+        assert!(!t.sprint_latched);
+        assert_eq!(t.latched_controls, 0);
     }
 }

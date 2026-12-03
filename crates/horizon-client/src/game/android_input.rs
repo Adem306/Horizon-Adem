@@ -127,51 +127,65 @@ impl Game<'_> {
         true
     }
 
+    fn android_token_matches_key(&self, token: &str, key: KeyCode) -> bool {
+        if let Some(mapping) = token.strip_prefix("action:") {
+            horizon_client::keybinds::key_code(horizon_client::keybinds::KeyBinds::default_of(
+                mapping,
+            )) == Some(key)
+        } else {
+            horizon_client::keybinds::key_code(token).is_some_and(|physical| {
+                physical == key
+                    || self
+                        .settings
+                        .keys
+                        .translate_all(physical)
+                        .contains(&Ok(key))
+            })
+        }
+    }
+    fn android_token_matches_mouse(&self, token: &str, button: MouseButton) -> bool {
+        if let Some(mapping) = token.strip_prefix("action:") {
+            horizon_client::keybinds::mouse_button(horizon_client::keybinds::KeyBinds::default_of(
+                mapping,
+            )) == Some(button)
+        } else if horizon_client::keybinds::mouse_button(token) == Some(button) {
+            true
+        } else {
+            horizon_client::keybinds::key_code(token).is_some_and(|physical| {
+                self.settings
+                    .keys
+                    .translate_all(physical)
+                    .contains(&Err(button))
+            })
+        }
+    }
     pub(super) fn android_custom_key_held(&self, key: KeyCode) -> bool {
         self.pad
             .touch
             .held_custom_tokens()
-            .into_iter()
-            .chain(self.pad.late_custom_releases.iter().cloned())
-            .any(|token| {
-                if let Some(mapping) = token.as_str().strip_prefix("action:") {
-                    horizon_client::keybinds::key_code(
-                        horizon_client::keybinds::KeyBinds::default_of(mapping),
-                    ) == Some(key)
-                } else {
-                    horizon_client::keybinds::key_code(token).is_some_and(|physical| {
-                        physical == key
-                            || self
-                                .settings
-                                .keys
-                                .translate_all(physical)
-                                .contains(&Ok(key))
-                    })
-                }
-            })
+            .chain(self.pad.late_custom_releases.iter().map(String::as_str))
+            .any(|token| self.android_token_matches_key(token, key))
+    }
+    fn android_other_custom_key_held(&self, key: KeyCode, excluding: &str) -> bool {
+        self.pad
+            .touch
+            .held_custom_tokens()
+            .chain(self.pad.late_custom_releases.iter().map(String::as_str))
+            .any(|token| token != excluding && self.android_token_matches_key(token, key))
     }
     pub(super) fn android_custom_mouse_held(&self, button: MouseButton) -> bool {
         self.pad
             .touch
             .held_custom_tokens()
-            .into_iter()
-            .chain(self.pad.late_custom_releases.iter().cloned())
-            .any(|token| {
-                if let Some(mapping) = token.as_str().strip_prefix("action:") {
-                    horizon_client::keybinds::mouse_button(
-                        horizon_client::keybinds::KeyBinds::default_of(mapping),
-                    ) == Some(button)
-                } else if horizon_client::keybinds::mouse_button(token) == Some(button) {
-                    true
-                } else {
-                    horizon_client::keybinds::key_code(token).is_some_and(|physical| {
-                        self.settings
-                            .keys
-                            .translate_all(physical)
-                            .contains(&Err(button))
-                    })
-                }
-            })
+            .chain(self.pad.late_custom_releases.iter().map(String::as_str))
+            .any(|token| self.android_token_matches_mouse(token, button))
+    }
+    fn android_other_custom_mouse_held(&self, button: MouseButton, excluding: &str) -> bool {
+        self.pad
+            .touch
+            .held_custom_tokens()
+            .chain(self.pad.late_custom_releases.iter().map(String::as_str))
+            .any(|token| token != excluding && self.android_token_matches_mouse(token, button))
     }
     pub(super) fn android_custom_events(&mut self) {
         for (name, down) in self.pad.touch.key_events() {
@@ -248,6 +262,18 @@ impl Game<'_> {
             if mapping == "key.sneak" || mapping == "key.sprint" {
                 let slot = usize::from(mapping == "key.sprint");
                 let key = [KeyCode::ShiftLeft, KeyCode::ControlLeft][slot];
+                if !down {
+                    let still_held = if slot == 0 {
+                        self.android_other_custom_key_held(KeyCode::ShiftLeft, name)
+                            || self.android_other_custom_key_held(KeyCode::ShiftRight, name)
+                    } else {
+                        self.android_other_custom_key_held(KeyCode::ControlLeft, name)
+                            || self.android_other_custom_key_held(KeyCode::ControlRight, name)
+                    };
+                    if still_held {
+                        return;
+                    }
+                }
                 if down {
                     self.pad.custom_keys.insert(key);
                     self.physical_keys.insert(key);
@@ -276,9 +302,17 @@ impl Game<'_> {
             }
             let default = horizon_client::keybinds::KeyBinds::default_of(mapping);
             let result = if let Some(key) = horizon_client::keybinds::key_code(default) {
-                self.mapped_key(key, down, false)
+                if !down && self.android_other_custom_key_held(key, name) {
+                    Ok(())
+                } else {
+                    self.mapped_key(key, down, false)
+                }
             } else if let Some(button) = horizon_client::keybinds::mouse_button(default) {
-                self.android_custom_mouse(button, down)
+                if !down && self.android_other_custom_mouse_held(button, name) {
+                    Ok(())
+                } else {
+                    self.android_custom_mouse(button, down)
+                }
             } else {
                 Ok(())
             };
@@ -291,6 +325,9 @@ impl Game<'_> {
             return;
         }
         if let Some(button) = horizon_client::keybinds::mouse_button(name) {
+            if !down && self.android_other_custom_mouse_held(button, name) {
+                return;
+            }
             if let Err(error) = self.android_custom_mouse(button, down) {
                 log::warn!("Custom mouse button: {error}");
             }
@@ -335,6 +372,9 @@ impl Game<'_> {
         let Some(key) = horizon_client::keybinds::key_code(name) else {
             return;
         };
+        if !down && self.android_other_custom_key_held(key, name) {
+            return;
+        }
         if down {
             self.pad.custom_keys.insert(key);
             self.physical_keys.insert(key);
@@ -381,11 +421,21 @@ impl Game<'_> {
                 self.keys.remove(&key);
             }
             let slot = usize::from(matches!(key, KeyCode::ControlLeft | KeyCode::ControlRight));
-            self.toggles.0[slot].set_down(down, false);
-            self.sync_toggle(slot);
-            if slot == 1 && !down {
-                if let Some(player) = &mut self.player {
-                    player.sprinting = false;
+            let sibling_held = !down
+                && if slot == 0 {
+                    self.android_other_custom_key_held(KeyCode::ShiftLeft, name)
+                        || self.android_other_custom_key_held(KeyCode::ShiftRight, name)
+                } else {
+                    self.android_other_custom_key_held(KeyCode::ControlLeft, name)
+                        || self.android_other_custom_key_held(KeyCode::ControlRight, name)
+                };
+            if !sibling_held {
+                self.toggles.0[slot].set_down(down, false);
+                self.sync_toggle(slot);
+                if slot == 1 && !down {
+                    if let Some(player) = &mut self.player {
+                        player.sprinting = false;
+                    }
                 }
             }
             for mapped in self.settings.keys.translate_all(key) {
@@ -731,6 +781,7 @@ impl Game<'_> {
                     self.android_sync_pointer();
                 }
                 InGameMenuAction::SelectPreset(preset_id) => {
+                    self.android_custom_events();
                     let cur_style = self.pad.touch.settings.control_style;
                     self.pad.touch.settings.select_preset(
                         std::path::Path::new("."),
@@ -739,6 +790,7 @@ impl Game<'_> {
                     );
                     self.pad.touch_ui.refresh_presets_cache(cur_style);
                     self.settings.touch = self.pad.touch.settings.clone();
+                    self.android_sync_pointer();
                 }
                 InGameMenuAction::CopyPreset {
                     source_id,
@@ -779,11 +831,14 @@ impl Game<'_> {
                     self.settings.touch = self.pad.touch.settings.clone();
                 }
                 InGameMenuAction::ApplyPreset(name) => {
+                    self.android_custom_events();
                     self.pad.touch.settings.apply_preset(name);
                     let _ = self.pad.touch.settings.save();
                     self.settings.touch = self.pad.touch.settings.clone();
+                    self.android_sync_pointer();
                 }
                 InGameMenuAction::LoadSavedProfile(idx) => {
+                    self.android_custom_events();
                     let saved =
                         horizon_client::touch::Settings::list_profiles(std::path::Path::new("."));
                     if let Some(name) = saved.get(idx) {
@@ -792,6 +847,7 @@ impl Game<'_> {
                             name,
                         );
                         self.settings.touch = self.pad.touch.settings.clone();
+                        self.android_sync_pointer();
                     }
                 }
                 InGameMenuAction::PresetVisibilityAll => {

@@ -1,4 +1,4 @@
-//! Direct In-Launcher Java `.jar` (Fabric / Quilt / NeoForge / Forge) -> `.hmod` + `.hmod`
+//! Direct In-Launcher Java `.jar` (Fabric / Quilt / NeoForge / Forge) -> `.hmod`
 //! Real-Time Auto-Compiler & Native `.hmod` Bundle Compiler.
 //!
 //! When a player installs any mod from Modrinth / Horizon or imports a `.jar` / `.hmod` file:
@@ -978,12 +978,6 @@ pub fn compile_hnmod_bundle_realtime(
         }
     }
 
-    // Remove duplicate .hmod inside horizon-mods/ so Content Library does not show duplicate rows
-    let dup_in_mods = profile_dir.join("horizon-mods").join(format!("{mod_id}.hmod"));
-    if dup_in_mods != hnmod_path && dup_in_mods.is_file() {
-        let _ = fs::remove_file(&dup_in_mods);
-    }
-
     enable_mod_in_profile(profile_dir, &mod_id);
 
     let hmod_path = profile_dir.join("horizon-mods").join(format!("{mod_id}.hmod"));
@@ -1380,12 +1374,8 @@ pub fn transpile_jar_to_horizon_mods_with_progress(
         &custom_commands,
     )?;
 
-    // Remove any duplicate .hmod or source .jar inside horizon-mods/ so Installed -> Content Library
-    // shows a single unified mod card instead of 3 duplicates (.jar + .hmod + .hmod).
-    let dup_hnmod_in_mods = mods_dir.join(format!("{mod_id}.hmod"));
-    if dup_hnmod_in_mods != hnmod_path && dup_hnmod_in_mods.is_file() {
-        let _ = fs::remove_file(&dup_hnmod_in_mods);
-    }
+    // Remove the source .jar inside horizon-mods/ so Installed -> Content Library
+    // shows a single unified .hmod mod card instead of duplicates.
     if jar_path.parent() == Some(mods_dir.as_path())
         && jar_path.extension().is_some_and(|e| e.eq_ignore_ascii_case("jar"))
     {
@@ -2922,7 +2912,7 @@ pub fn build_native_mods_payload(profile_dir: &Path) -> Result<(Vec<u8>, serde_j
 
     if mod_ids.is_empty() {
         let info = install_builtin_horizon_mod("wrench", profile_dir)?;
-        let bytes = fs::read(&info.hmod_path).map_err(|e| e.to_string())?;
+        let bytes = fs::read(&info.hnmod_path).map_err(|e| e.to_string())?;
         body.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
         body.extend_from_slice(&bytes);
         mod_ids.push(info.id);
@@ -2998,12 +2988,12 @@ mod tests {
         assert_eq!(info.id, "appleskin");
         assert_eq!(info.title, "AppleSkin");
         assert_eq!(info.version, "3.0.6");
-        assert!(info.hmod_path.exists());
+        assert!(info.hnmod_path.exists());
         assert!(info.hmod_path.exists());
         assert!(info.features.iter().any(|f| f == "appleskin_hud"));
 
-        // Verify horizon_mods::index::native::Bundle::read accepts the generated .hmod
-        let bundle = horizon_mods::index::native::Bundle::read(&info.hmod_path).unwrap();
+        // Verify horizon_mods::index::native::Bundle::read accepts the generated native .hmod
+        let bundle = horizon_mods::index::native::Bundle::read(&info.hnmod_path).unwrap();
         assert_eq!(bundle.manifest.id, "appleskin");
 
         // Verify horizon_mods::Package::read and Content::read accept the generated .hmod

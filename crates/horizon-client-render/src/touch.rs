@@ -295,10 +295,15 @@ impl TouchControls {
         } else {
             0.0
         };
-        let step = if target > self.hud_opacity_scale {
-            dt.clamp(0.001, 0.05) / 0.12
+        let dt = if dt.is_finite() {
+            dt.clamp(0.001, 0.05)
         } else {
-            dt.clamp(0.001, 0.05) / 0.25
+            0.016
+        };
+        let step = if target > self.hud_opacity_scale {
+            dt / 0.12
+        } else {
+            dt / 0.25
         };
         if (self.hud_opacity_scale - target).abs() <= step {
             self.hud_opacity_scale = target;
@@ -311,7 +316,11 @@ impl TouchControls {
         if self.hud_opacity_scale <= 0.001
             && (!self.fingers.is_empty()
                 || !self.custom_fingers.is_empty()
-                || !self.latched_custom_buttons.is_empty())
+                || !self.custom_swipe_btn.is_empty()
+                || !self.passthrough_fingers.is_empty()
+                || !self.latched_custom_buttons.is_empty()
+                || self.latched_controls != 0
+                || self.sprint_latched)
         {
             self.clear();
         }
@@ -619,9 +628,14 @@ impl TouchControls {
                     p.center
                 };
                 let (x, y) = (center[0] * w - size / 2.0, center[1] * h - size / 2.0);
+                let hud_scale = if self.editor.is_some() {
+                    1.0
+                } else {
+                    self.hud_opacity_scale.clamp(0.0, 1.0)
+                };
                 let mut js = self.settings.joystick_style;
-                js.base_opacity *= self.hud_opacity_scale.clamp(0.0, 1.0);
-                js.stick_opacity *= self.hud_opacity_scale.clamp(0.0, 1.0);
+                js.base_opacity *= hud_scale;
+                js.stick_opacity *= hud_scale;
                 draw_goy_joystick(b, a, [x, y, size, size], &js, state.left);
                 continue;
             }
@@ -631,13 +645,12 @@ impl TouchControls {
             let color = rgba(255, 255, 255, (opacity * 255.0).round() as u8);
             let held = (self.inventory_mode
                 && Self::inventory_token(control)
-                    .is_some_and(|token| self.held_custom_tokens().iter().any(|held| held == token)))
+                    .is_some_and(|token| self.held_custom_tokens().any(|held| held == token)))
                 || (control == Control::Sneak
                     && if self.inventory_mode || self.in_inventory {
                         self.inventory_shift
                             || self
                                 .held_custom_tokens()
-                                .iter()
                                 .any(|held| held == "key.keyboard.left.shift")
                     } else {
                         self.sneaking
@@ -915,25 +928,25 @@ impl TouchControls {
                 .values()
                 .any(|(r, _)| matches!(r, Role::Move(_)));
             let joy_zone_supported = self.settings.control_style == ControlStyle::GoyControl
-                || self.settings.mode != Mode::Dpad;
+                && self.settings.mode != Mode::Dpad;
             if control.is_none()
                 && !has_move
                 && joy_zone_supported
                 && self.visible_for_state(Control::Move, self.in_menu)
             {
+                let mx = if self.settings.left_handed {
+                    1.0 - point[0]
+                } else {
+                    point[0]
+                };
                 match self.settings.joystick_style.move_area {
-                    JoystickMoveArea::MidBottomLeft if point[0] < 0.45 && point[1] > 0.35 => {
+                    JoystickMoveArea::MidBottomLeft if mx < 0.45 && point[1] > 0.35 => {
                         control = Some(Control::Move);
                     }
                     JoystickMoveArea::RightSideAnywhere if point[0] >= 0.50 => {
                         control = Some(Control::Move);
                     }
-                    JoystickMoveArea::FollowFinger
-                        if (!self.dynamic_joystick()
-                            || self.settings.control_style == ControlStyle::GoyControl)
-                            && point[0] < 0.48
-                            && point[1] > 0.25 =>
-                    {
+                    JoystickMoveArea::FollowFinger if mx < 0.48 && point[1] > 0.25 => {
                         control = Some(Control::Move);
                     }
                     _ => {}
@@ -1074,14 +1087,18 @@ impl TouchControls {
                     };
                 }
             }
+            let can_builtin_swipe = !self.custom_fingers.contains_key(&id)
+                && !self.custom_swipe_btn.contains_key(&id)
+                && (self.builtin_swipe_ctrl.contains_key(&id)
+                    || self
+                        .fingers
+                        .get(&id)
+                        .is_none_or(|(r, _)| matches!(r, Role::Look { .. })));
             if let Some(c) = hit_ctrl
                 && c != Control::Move
                 && self.placement(c).swipeable
                 && self.builtin_swipe_ctrl.get(&id) != Some(&c)
-                && !self
-                    .fingers
-                    .get(&id)
-                    .is_some_and(|(r, _)| matches!(r, Role::Move(_)))
+                && can_builtin_swipe
             {
                 self.builtin_swipe_ctrl.insert(id, c);
                 self.clicked = true;
@@ -1122,13 +1139,11 @@ impl TouchControls {
             }
         }
         let aspect = self.aspect();
-        let passthrough_at_point = self.passthrough_fingers.contains(&id)
-            || self
-                .control_at(point)
-                .is_some_and(|c| self.placement(c).passthrough);
+        let passthrough_at_point = self.passthrough_fingers.contains(&id);
         let attack_look =
             self.settings.attack_button_look && self.crosshair() && !self.inventory_mode;
-        let is_custom_passthrough = self.custom_fingers.contains_key(&id);
+        let is_custom_passthrough =
+            self.custom_fingers.contains_key(&id) || self.passthrough_fingers.contains(&id);
         if let Some((role, previous)) = self.fingers.get_mut(&id) {
             let delta = if let Role::Look {
                 start,
@@ -1311,25 +1326,28 @@ impl TouchControls {
             }
         }
         if !self.inventory_mode && !self.in_menu {
+            let (mut fwd, mut back, mut left, mut right) = (false, false, false, false);
             for token in self.held_custom_tokens() {
-                match token.as_str() {
+                match token {
                     "key.keyboard.space" | "action:key.jump" => {
                         state.set(Button::South, true);
                     }
-                    "key.keyboard.w" | "action:key.forward" => {
-                        state.left[1] = state.left[1].max(1.0);
-                    }
-                    "key.keyboard.s" | "action:key.back" => {
-                        state.left[1] = state.left[1].min(-1.0);
-                    }
-                    "key.keyboard.a" | "action:key.left" => {
-                        state.left[0] = state.left[0].min(-1.0);
-                    }
-                    "key.keyboard.d" | "action:key.right" => {
-                        state.left[0] = state.left[0].max(1.0);
-                    }
+                    "key.keyboard.w" | "action:key.forward" => fwd = true,
+                    "key.keyboard.s" | "action:key.back" => back = true,
+                    "key.keyboard.a" | "action:key.left" => left = true,
+                    "key.keyboard.d" | "action:key.right" => right = true,
                     _ => {}
                 }
+            }
+            if fwd && !back {
+                state.left[1] = state.left[1].max(1.0);
+            } else if back && !fwd {
+                state.left[1] = state.left[1].min(-1.0);
+            }
+            if left && !right {
+                state.left[0] = state.left[0].min(-1.0);
+            } else if right && !left {
+                state.left[0] = state.left[0].max(1.0);
             }
         }
         state

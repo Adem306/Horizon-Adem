@@ -30,7 +30,7 @@ pub enum EditorDragKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickerStep {
     None,
-    /// Step 1: Ask user whether to bind a Keyboard Key or Mouse/Game Action for event slot 0..=2.
+    /// Step 1: Ask user whether to bind a Keyboard Key or Mouse/Game Action for event slot 0..=3.
     AskInputType {
         event_slot: usize,
     },
@@ -353,12 +353,27 @@ impl TouchControls {
                     if self.settings.snap_to_grid {
                         center = center.map(|v| (v * 40.0).round() / 40.0);
                     }
+                    let wr = if place.width_ratio.is_finite() && place.width_ratio > 0.05 {
+                        place.width_ratio
+                    } else {
+                        1.0
+                    };
+                    let hr = if place.height_ratio.is_finite() && place.height_ratio > 0.05 {
+                        place.height_ratio
+                    } else {
+                        1.0
+                    };
+                    let safe_aspect = aspect.max(0.1);
                     let size = (place.size * self.settings.button_scale)
-                        .min(aspect)
+                        .min(safe_aspect / wr)
+                        .min(1.0 / hr)
+                        .min(safe_aspect)
                         .min(1.0);
+                    let hx = ((size * wr) / safe_aspect / 2.0).min(0.5);
+                    let hy = ((size * hr) / 2.0).min(0.5);
                     place.center = [
-                        center[0].clamp(size / aspect / 2.0, 1.0 - size / aspect / 2.0),
-                        center[1].clamp(size / 2.0, 1.0 - size / 2.0),
+                        center[0].clamp(hx, 1.0 - hx),
+                        center[1].clamp(hy, 1.0 - hy),
                     ];
                 }
                 Drag::Slider(index) => {
@@ -740,10 +755,27 @@ impl TouchControls {
                         if self.settings.snap_to_grid {
                             center = center.map(|v| (v * 40.0).round() / 40.0);
                         }
-                        let size = (place.size * scale).min(aspect).min(1.0);
+                        let wr = if place.width_ratio.is_finite() && place.width_ratio > 0.05 {
+                            place.width_ratio
+                        } else {
+                            1.0
+                        };
+                        let hr = if place.height_ratio.is_finite() && place.height_ratio > 0.05 {
+                            place.height_ratio
+                        } else {
+                            1.0
+                        };
+                        let safe_aspect = aspect.max(0.1);
+                        let size = (place.size * scale)
+                            .min(safe_aspect / wr)
+                            .min(1.0 / hr)
+                            .min(safe_aspect)
+                            .min(1.0);
+                        let hx = ((size * wr) / safe_aspect / 2.0).min(0.5);
+                        let hy = ((size * hr) / 2.0).min(0.5);
                         place.center = [
-                            center[0].clamp(size / aspect / 2.0, 1.0 - size / aspect / 2.0),
-                            center[1].clamp(size / 2.0, 1.0 - size / 2.0),
+                            center[0].clamp(hx, 1.0 - hx),
+                            center[1].clamp(hy, 1.0 - hy),
                         ];
                     }
                     Drag::Slider(option) => {

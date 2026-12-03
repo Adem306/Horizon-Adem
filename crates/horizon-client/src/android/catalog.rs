@@ -959,13 +959,14 @@ impl Catalog {
             {
                 continue;
             }
-            let mod_id = file_name
+            let stripped = file_name
                 .strip_prefix("horizon-native-mods/")
-                .unwrap_or(&file_name)
-                .strip_suffix(".hmod")
-                .or_else(|| file_name.strip_suffix(".hmod"))
-                .or_else(|| file_name.strip_suffix(".jar"))
+                .or_else(|| file_name.strip_prefix("horizon-mods/"))
                 .unwrap_or(&file_name);
+            let mod_id = stripped
+                .strip_suffix(".hmod")
+                .or_else(|| stripped.strip_suffix(".jar"))
+                .unwrap_or(stripped);
             let full_path = game.join(&e.file);
             let size_bytes = std::fs::metadata(&full_path).map(|m| m.len()).unwrap_or(0);
             let subtitle = format!(
@@ -1011,7 +1012,7 @@ impl Catalog {
                     continue;
                 }
                 let mod_id = name
-                    .or_else(|| name.strip_suffix(".hmod"))
+                    .strip_suffix(".hmod")
                     .or_else(|| name.strip_suffix(".jar"))
                     .unwrap_or(&name);
                 let is_on = if name.ends_with(".hmod") {
@@ -1071,11 +1072,11 @@ impl Catalog {
                     .or_else(|| item.file.strip_prefix("horizon-mods/"))
                     .unwrap_or(&item.file);
                 let raw_id = raw_id
-                    .or_else(|| raw_id.strip_suffix(".hmod"))
+                    .strip_suffix(".hmod")
                     .or_else(|| raw_id.strip_suffix(".jar"))
                     .unwrap_or(raw_id);
                 let canon_id = horizon_client::jar_transpiler::sanitize_mod_id(raw_id);
-                let has_hnmod = game
+                let has_native_hmod = game
                     .join("horizon-native-mods")
                     .join(format!("{canon_id}.hmod"))
                     .is_file();
@@ -1083,7 +1084,7 @@ impl Catalog {
                     .join("horizon-mods")
                     .join(format!("{canon_id}.hmod"))
                     .is_file();
-                if has_hnmod && has_hmod {
+                if has_native_hmod && has_hmod {
                     item.subtitle = format!(
                         "Horizon Mod (.hmod)  •  {}  •  {canon_id}.hmod",
                         format_file_size(item.size_bytes)
@@ -1114,7 +1115,6 @@ impl Catalog {
                 .unwrap_or(&item.file);
             let raw_id = raw_id
                 .strip_suffix(".hmod")
-                .or_else(|| raw_id.strip_suffix(".hmod"))
                 .or_else(|| raw_id.strip_suffix(".jar"))
                 .or_else(|| raw_id.strip_suffix(".hshader"))
                 .or_else(|| raw_id.strip_suffix(".zip"))
@@ -1637,7 +1637,6 @@ impl Catalog {
                 .unwrap_or(&item.file);
             let raw_id = raw_id
                 .strip_suffix(".hmod")
-                .or_else(|| raw_id.strip_suffix(".hmod"))
                 .or_else(|| raw_id.strip_suffix(".jar"))
                 .or_else(|| raw_id.strip_suffix(".hshader"))
                 .or_else(|| raw_id.strip_suffix(".zip"))
@@ -2622,8 +2621,8 @@ impl Catalog {
                         }
                     }
                     logs.push(format!(
-                        "Generated {} (.hmod) + {} (.hmod) and enabled in profile.",
-                        info.id, info.id
+                        "Generated {} (.hmod) and enabled in profile.",
+                        info.id
                     ));
                     return Ok(Reply::PortDone(
                         format!("Ported & compiled '{}' ({})!", info.title, info.id),

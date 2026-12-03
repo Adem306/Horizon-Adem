@@ -473,33 +473,141 @@ public final class HorizonActivity extends android.app.NativeActivity {
         }
     }
 
-    public static void installApk(android.content.Context context, String apkFilePath) {
-        java.io.File file = new java.io.File(apkFilePath);
-        if (!file.exists() || !file.isFile()) return;
+    /**
+     * Installs an APK from app-private storage via Android's PackageInstaller session API
+     * (compatible with Android 9-15 / API 28-35) without blocking the UI thread.
+     */
+    @SuppressWarnings("deprecation")
+    public static void installApk(android.content.Context context, final String apkFilePath) {
+        if (context == null || apkFilePath == null || apkFilePath.isEmpty()) return;
+        final android.content.Context appContext = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             try {
-                if (!context.getPackageManager().canRequestPackageInstalls()) {
+                if (!appContext.getPackageManager().canRequestPackageInstalls()) {
                     android.content.Intent perm = new android.content.Intent(
                             android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            android.net.Uri.parse("package:" + context.getPackageName()));
+                            android.net.Uri.parse("package:" + appContext.getPackageName()));
                     perm.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    context.startActivity(perm);
+                    appContext.startActivity(perm);
                     return;
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable err) {
+                android.util.Log.w("HorizonActivity", "Failed checking unknown-sources permission", err);
+            }
         }
-        try {
-            java.lang.reflect.Method m = android.os.StrictMode.class.getMethod("disableDeathOnFileUriExposure");
-            m.invoke(null);
-        } catch (Throwable ignored) {}
-        android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-        intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        intent.setDataAndType(android.net.Uri.fromFile(file), "application/vnd.android.package-archive");
-        try {
-            context.startActivity(intent);
-        } catch (Throwable error) {
-            android.util.Log.e("HorizonActivity", "Failed to launch package installer", error);
-        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                java.io.File file = new java.io.File(apkFilePath);
+                if (!file.exists() || !file.isFile()) return;
+                long fileSize = file.length();
+                if (fileSize <= 0) return;
+
+                android.content.pm.PackageInstaller.Session session = null;
+                android.content.BroadcastReceiver receiver = null;
+                boolean receiverRegistered = false;
+                boolean committed = false;
+                try {
+                    android.content.pm.PackageInstaller installer =
+                            appContext.getPackageManager().getPackageInstaller();
+                    android.content.pm.PackageInstaller.SessionParams params =
+                            new android.content.pm.PackageInstaller.SessionParams(
+                                    android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                    params.setAppPackageName(appContext.getPackageName());
+                    params.setSize(fileSize);
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        params.setRequireUserAction(
+                                android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                    }
+                    int sessionId = installer.createSession(params);
+                    session = installer.openSession(sessionId);
+
+                    try (java.io.InputStream in = new java.io.FileInputStream(file);
+                         java.io.OutputStream out = session.openWrite("horizon_update.apk", 0, fileSize)) {
+                        byte[] buf = new byte[65536];
+                        int read;
+                        while ((read = in.read(buf)) != -1) {
+                            out.write(buf, 0, read);
+                        }
+                        session.fsync(out);
+                    }
+
+                    final String action = appContext.getPackageName() + ".ACTION_INSTALL_COMMIT_" + sessionId;
+                    receiver = new android.content.BroadcastReceiver() {
+                        @Override
+                        public void onReceive(android.content.Context ctx, android.content.Intent intent) {
+                            if (intent == null) return;
+                            int status = intent.getIntExtra(
+                                    android.content.pm.PackageInstaller.EXTRA_STATUS,
+                                    android.content.pm.PackageInstaller.STATUS_FAILURE);
+                            if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                                android.content.Intent confirmIntent = android.os.Build.VERSION.SDK_INT >= 33
+                                        ? intent.getParcelableExtra(
+                                                android.content.Intent.EXTRA_INTENT,
+                                                android.content.Intent.class)
+                                        : (android.content.Intent) intent.getParcelableExtra(
+                                                android.content.Intent.EXTRA_INTENT);
+                                if (confirmIntent != null) {
+                                    confirmIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    try {
+                                        appContext.startActivity(confirmIntent);
+                                        return;
+                                    } catch (Throwable err) {
+                                        android.util.Log.e("HorizonActivity", "Failed to open install confirmation", err);
+                                    }
+                                }
+                            } else if (status == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+                                android.util.Log.i("HorizonActivity", "APK update installed successfully");
+                            } else {
+                                String msg = intent.getStringExtra(
+                                        android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+                                android.util.Log.w("HorizonActivity", "APK install status " + status + ": " + msg);
+                            }
+                            try {
+                                appContext.unregisterReceiver(this);
+                            } catch (Throwable ignored) {}
+                        }
+                    };
+                    android.content.IntentFilter filter = new android.content.IntentFilter(action);
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        appContext.registerReceiver(receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED);
+                    } else {
+                        appContext.registerReceiver(receiver, filter);
+                    }
+                    receiverRegistered = true;
+
+                    android.content.Intent callbackIntent = new android.content.Intent(action);
+                    callbackIntent.setPackage(appContext.getPackageName());
+                    int pendingFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        pendingFlags |= android.app.PendingIntent.FLAG_MUTABLE;
+                    }
+                    android.app.PendingIntent pendingIntent = android.app.PendingIntent.getBroadcast(
+                            appContext, sessionId, callbackIntent, pendingFlags);
+                    session.commit(pendingIntent.getIntentSender());
+                    committed = true;
+                } catch (Throwable error) {
+                    android.util.Log.e("HorizonActivity", "Failed to launch package installer", error);
+                    if (session != null && !committed) {
+                        try {
+                            session.abandon();
+                        } catch (Throwable ignored) {}
+                    }
+                    if (receiverRegistered && receiver != null && !committed) {
+                        try {
+                            appContext.unregisterReceiver(receiver);
+                        } catch (Throwable ignored) {}
+                    }
+                } finally {
+                    if (session != null) {
+                        try {
+                            session.close();
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        }, "ApkInstaller").start();
     }
 }

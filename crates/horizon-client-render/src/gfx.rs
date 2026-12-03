@@ -1365,20 +1365,28 @@ fn is_software(kind: wgpu::DeviceType) -> bool {
 /// Whether an adapter is a PowerVR/Imagination GPU (e.g. IMG BXM-8-256 on Dimensity 7025 / HONOR X9c Smart).
 /// On Android, vendor Vulkan drivers for PowerVR GPUs frequently crash during swapchain or
 /// pipeline initialization, whereas OpenGL ES is stable.
-#[allow(dead_code)]
 pub(crate) fn is_powervr_adapter(name: &str, vendor: u32, driver: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let driver = driver.to_ascii_lowercase();
     vendor == 0x1010
         || name.contains("powervr")
+        || name.contains("imagination")
+        || name.starts_with("img ")
         || name.contains("bxm")
         || name.contains("axm")
+        || name.contains("cxt")
         || name.contains("dxt")
+        || name.contains("a-series")
         || name.contains("b-series")
+        || name.contains("c-series")
+        || name.contains("d-series")
         || name.contains("rogue")
         || name.contains("ge8")
+        || name.contains("ge9")
+        || name.contains("gm8")
         || name.contains("gm9")
         || name.contains("gx6")
+        || name.contains("gt7")
         || driver.contains("powervr")
         || driver.contains("imgtec")
         || driver.contains("imagination")
@@ -1386,8 +1394,7 @@ pub(crate) fn is_powervr_adapter(name: &str, vendor: u32, driver: &str) -> bool 
         || driver.contains("pvr")
 }
 
-/// Mobile GPUs that need conservative feature/limit clamping (PowerVR, Mali-G52/G31/T-series, Unisoc).
-#[allow(dead_code)]
+/// Mobile GPUs that need conservative feature/limit clamping (PowerVR, Mali-G52/G51/G31/T-series, Unisoc).
 pub(crate) fn is_conservative_mobile_adapter(name: &str, vendor: u32, driver: &str) -> bool {
     if is_powervr_adapter(name, vendor, driver) {
         return true;
@@ -1395,24 +1402,253 @@ pub(crate) fn is_conservative_mobile_adapter(name: &str, vendor: u32, driver: &s
     let name = name.to_ascii_lowercase();
     let driver = driver.to_ascii_lowercase();
     name.contains("mali-g52")
+        || name.contains("mali-g51")
         || name.contains("mali-g31")
         || name.contains("mali-t")
+        || name.contains("mali-400")
+        || name.contains("mali-450")
         || name.contains("unisoc")
         || name.contains("spreadtrum")
         || driver.contains("unisoc")
+        || driver.contains("spreadtrum")
+        || driver.contains("sprd")
 }
 
-/// Clamps adapter limits safely for mobile compatibility / GLES 3.0 fallback without
-/// requesting unsupported extensions or exceeding vendor limits.
-#[allow(dead_code)]
-pub(crate) fn mobile_compat_limits(adapter_limits: &wgpu::Limits, gl: bool) -> wgpu::Limits {
+/// Computes the requested device features for an adapter, clamping optional extensions off
+/// on compatibility mode, conservative mobile GPUs (PowerVR, Mali-G52, Unisoc), and mobile GLES 3.0.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn requested_device_features(
+    adapter_features: wgpu::Features,
+    mobile: bool,
+    compatibility: bool,
+    conservative_mobile: bool,
+    gl: bool,
+    gpu_timer_features: wgpu::Features,
+    cull_features: wgpu::Features,
+    oit_features: wgpu::Features,
+) -> wgpu::Features {
+    if compatibility || (mobile && (conservative_mobile || gl)) {
+        return wgpu::Features::empty();
+    }
+    let timer = if mobile {
+        wgpu::Features::empty()
+    } else {
+        gpu_timer_features
+    };
+    let cull = if mobile {
+        wgpu::Features::empty()
+    } else {
+        cull_features
+    };
+    let desktop_only = if mobile {
+        wgpu::Features::empty()
+    } else {
+        wgpu::Features::INDIRECT_FIRST_INSTANCE | wgpu::Features::MAPPABLE_PRIMARY_BUFFERS
+    };
+    let shader_pack = wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
+        | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
+        | wgpu::Features::RG11B10UFLOAT_RENDERABLE
+        | wgpu::Features::SUBGROUP
+        | wgpu::Features::VERTEX_WRITABLE_STORAGE
+        | wgpu::Features::CLEAR_TEXTURE
+        | wgpu::Features::TEXTURE_ATOMIC;
+    timer | cull | oit_features | (adapter_features & (desktop_only | shader_pack))
+}
+
+/// Strictly clamps downlevel/compatibility limits against `adapter_limits` so `request_device`
+/// never exceeds any vendor limit, never demands tighter buffer alignments than supported,
+/// preserves sprite array layer capacity up to `SPRITE_SPLIT`, and caps 32-bit buffer sizes.
+pub(crate) fn mobile_compat_limits_for_arch(
+    adapter_limits: &wgpu::Limits,
+    gl: bool,
+    is_32bit: bool,
+) -> wgpu::Limits {
     let base = if gl {
         wgpu::Limits::downlevel_webgl2_defaults()
     } else {
         wgpu::Limits::downlevel_defaults()
     };
-    base.using_resolution(adapter_limits.clone())
-        .using_alignment(adapter_limits.clone())
+    let max_buffer_cap = if is_32bit {
+        (128u64 << 20).min(base.max_buffer_size)
+    } else {
+        base.max_buffer_size
+    };
+    let max_storage_cap = if is_32bit {
+        (64u64 << 20).min(base.max_storage_buffer_binding_size)
+    } else {
+        base.max_storage_buffer_binding_size
+    };
+    wgpu::Limits {
+        max_texture_dimension_1d: adapter_limits.max_texture_dimension_1d,
+        max_texture_dimension_2d: adapter_limits.max_texture_dimension_2d,
+        max_texture_dimension_3d: adapter_limits.max_texture_dimension_3d,
+        max_texture_array_layers: adapter_limits.max_texture_array_layers.min(SPRITE_SPLIT),
+        max_bind_groups: base.max_bind_groups.min(adapter_limits.max_bind_groups),
+        max_bind_groups_plus_vertex_buffers: base
+            .max_bind_groups_plus_vertex_buffers
+            .min(adapter_limits.max_bind_groups_plus_vertex_buffers),
+        max_bindings_per_bind_group: base
+            .max_bindings_per_bind_group
+            .min(adapter_limits.max_bindings_per_bind_group),
+        max_dynamic_uniform_buffers_per_pipeline_layout: base
+            .max_dynamic_uniform_buffers_per_pipeline_layout
+            .min(adapter_limits.max_dynamic_uniform_buffers_per_pipeline_layout),
+        max_dynamic_storage_buffers_per_pipeline_layout: base
+            .max_dynamic_storage_buffers_per_pipeline_layout
+            .min(adapter_limits.max_dynamic_storage_buffers_per_pipeline_layout),
+        max_sampled_textures_per_shader_stage: base
+            .max_sampled_textures_per_shader_stage
+            .min(adapter_limits.max_sampled_textures_per_shader_stage),
+        max_samplers_per_shader_stage: base
+            .max_samplers_per_shader_stage
+            .min(adapter_limits.max_samplers_per_shader_stage),
+        max_storage_buffers_per_shader_stage: base
+            .max_storage_buffers_per_shader_stage
+            .min(adapter_limits.max_storage_buffers_per_shader_stage),
+        max_storage_textures_per_shader_stage: base
+            .max_storage_textures_per_shader_stage
+            .min(adapter_limits.max_storage_textures_per_shader_stage),
+        max_uniform_buffers_per_shader_stage: base
+            .max_uniform_buffers_per_shader_stage
+            .min(adapter_limits.max_uniform_buffers_per_shader_stage),
+        max_binding_array_elements_per_shader_stage: base
+            .max_binding_array_elements_per_shader_stage
+            .min(adapter_limits.max_binding_array_elements_per_shader_stage),
+        max_binding_array_acceleration_structure_elements_per_shader_stage: base
+            .max_binding_array_acceleration_structure_elements_per_shader_stage
+            .min(adapter_limits.max_binding_array_acceleration_structure_elements_per_shader_stage),
+        max_binding_array_sampler_elements_per_shader_stage: base
+            .max_binding_array_sampler_elements_per_shader_stage
+            .min(adapter_limits.max_binding_array_sampler_elements_per_shader_stage),
+        max_uniform_buffer_binding_size: base
+            .max_uniform_buffer_binding_size
+            .min(adapter_limits.max_uniform_buffer_binding_size),
+        max_storage_buffer_binding_size: max_storage_cap
+            .min(adapter_limits.max_storage_buffer_binding_size),
+        max_vertex_buffers: base.max_vertex_buffers.min(adapter_limits.max_vertex_buffers),
+        max_buffer_size: max_buffer_cap.min(adapter_limits.max_buffer_size),
+        max_vertex_attributes: base
+            .max_vertex_attributes
+            .min(adapter_limits.max_vertex_attributes),
+        max_vertex_buffer_array_stride: base
+            .max_vertex_buffer_array_stride
+            .min(adapter_limits.max_vertex_buffer_array_stride),
+        max_inter_stage_shader_variables: base
+            .max_inter_stage_shader_variables
+            .min(adapter_limits.max_inter_stage_shader_variables),
+        min_uniform_buffer_offset_alignment: base
+            .min_uniform_buffer_offset_alignment
+            .max(adapter_limits.min_uniform_buffer_offset_alignment),
+        min_storage_buffer_offset_alignment: base
+            .min_storage_buffer_offset_alignment
+            .max(adapter_limits.min_storage_buffer_offset_alignment),
+        max_color_attachments: base
+            .max_color_attachments
+            .min(adapter_limits.max_color_attachments),
+        max_color_attachment_bytes_per_sample: base
+            .max_color_attachment_bytes_per_sample
+            .min(adapter_limits.max_color_attachment_bytes_per_sample),
+        max_compute_workgroup_storage_size: base
+            .max_compute_workgroup_storage_size
+            .min(adapter_limits.max_compute_workgroup_storage_size),
+        max_compute_invocations_per_workgroup: base
+            .max_compute_invocations_per_workgroup
+            .min(adapter_limits.max_compute_invocations_per_workgroup),
+        max_compute_workgroup_size_x: base
+            .max_compute_workgroup_size_x
+            .min(adapter_limits.max_compute_workgroup_size_x),
+        max_compute_workgroup_size_y: base
+            .max_compute_workgroup_size_y
+            .min(adapter_limits.max_compute_workgroup_size_y),
+        max_compute_workgroup_size_z: base
+            .max_compute_workgroup_size_z
+            .min(adapter_limits.max_compute_workgroup_size_z),
+        max_compute_workgroups_per_dimension: base
+            .max_compute_workgroups_per_dimension
+            .min(adapter_limits.max_compute_workgroups_per_dimension),
+        max_immediate_size: base.max_immediate_size.min(adapter_limits.max_immediate_size),
+        max_non_sampler_bindings: base
+            .max_non_sampler_bindings
+            .min(adapter_limits.max_non_sampler_bindings),
+        max_task_workgroup_total_count: base
+            .max_task_workgroup_total_count
+            .min(adapter_limits.max_task_workgroup_total_count),
+        max_task_workgroups_per_dimension: base
+            .max_task_workgroups_per_dimension
+            .min(adapter_limits.max_task_workgroups_per_dimension),
+        max_mesh_workgroup_total_count: base
+            .max_mesh_workgroup_total_count
+            .min(adapter_limits.max_mesh_workgroup_total_count),
+        max_mesh_workgroups_per_dimension: base
+            .max_mesh_workgroups_per_dimension
+            .min(adapter_limits.max_mesh_workgroups_per_dimension),
+        max_task_invocations_per_workgroup: base
+            .max_task_invocations_per_workgroup
+            .min(adapter_limits.max_task_invocations_per_workgroup),
+        max_task_invocations_per_dimension: base
+            .max_task_invocations_per_dimension
+            .min(adapter_limits.max_task_invocations_per_dimension),
+        max_mesh_invocations_per_workgroup: base
+            .max_mesh_invocations_per_workgroup
+            .min(adapter_limits.max_mesh_invocations_per_workgroup),
+        max_mesh_invocations_per_dimension: base
+            .max_mesh_invocations_per_dimension
+            .min(adapter_limits.max_mesh_invocations_per_dimension),
+        max_task_payload_size: base
+            .max_task_payload_size
+            .min(adapter_limits.max_task_payload_size),
+        max_mesh_output_vertices: base
+            .max_mesh_output_vertices
+            .min(adapter_limits.max_mesh_output_vertices),
+        max_mesh_output_primitives: base
+            .max_mesh_output_primitives
+            .min(adapter_limits.max_mesh_output_primitives),
+        max_mesh_output_layers: base
+            .max_mesh_output_layers
+            .min(adapter_limits.max_mesh_output_layers),
+        max_mesh_multiview_view_count: base
+            .max_mesh_multiview_view_count
+            .min(adapter_limits.max_mesh_multiview_view_count),
+        max_blas_primitive_count: base
+            .max_blas_primitive_count
+            .min(adapter_limits.max_blas_primitive_count),
+        max_blas_geometry_count: base
+            .max_blas_geometry_count
+            .min(adapter_limits.max_blas_geometry_count),
+        max_tlas_instance_count: base
+            .max_tlas_instance_count
+            .min(adapter_limits.max_tlas_instance_count),
+        max_acceleration_structures_per_shader_stage: base
+            .max_acceleration_structures_per_shader_stage
+            .min(adapter_limits.max_acceleration_structures_per_shader_stage),
+        max_buffers_and_acceleration_structures_per_shader_stage: base
+            .max_buffers_and_acceleration_structures_per_shader_stage
+            .min(adapter_limits.max_buffers_and_acceleration_structures_per_shader_stage),
+        max_multiview_view_count: base
+            .max_multiview_view_count
+            .min(adapter_limits.max_multiview_view_count),
+        max_ray_dispatch_count: base
+            .max_ray_dispatch_count
+            .min(adapter_limits.max_ray_dispatch_count),
+        max_ray_recursion_depth: base
+            .max_ray_recursion_depth
+            .min(adapter_limits.max_ray_recursion_depth),
+    }
+}
+
+/// Clamps adapter limits safely for mobile compatibility / GLES 3.0 fallback without
+/// requesting unsupported extensions or exceeding vendor limits.
+pub(crate) fn mobile_compat_limits(adapter_limits: &wgpu::Limits, gl: bool) -> wgpu::Limits {
+    mobile_compat_limits_for_arch(adapter_limits, gl, cfg!(target_pointer_width = "32"))
+}
+
+/// Computes a drawable surface extent clamped to `max_dim`, returning `None` when either side
+/// is zero (minimized window or Android `ANativeWindow` tearing down/rebuilding on pause/resume/rotation).
+pub(crate) fn clamped_surface_extent(width: u32, height: u32, max_dim: u32) -> Option<[u32; 2]> {
+    if width == 0 || height == 0 || max_dim == 0 {
+        return None;
+    }
+    Some([width.min(max_dim), height.min(max_dim)])
 }
 #[cfg(target_os = "android")]
 fn is_powervr(info: &wgpu::AdapterInfo) -> bool {
@@ -1458,6 +1694,18 @@ fn describe_adapter(adapter: &wgpu::Adapter) {
 fn check_layers(adapter: &wgpu::Adapter, layers: u32) -> Result<u32> {
     Ok(layer_split(
         adapter.limits().max_texture_array_layers,
+        adapter.get_info().backend == wgpu::Backend::Gl,
+        requested_split(),
+        layers,
+    )?)
+}
+fn check_device_layers(
+    device: &wgpu::Device,
+    adapter: &wgpu::Adapter,
+    layers: u32,
+) -> Result<u32> {
+    Ok(layer_split(
+        device.limits().max_texture_array_layers,
         adapter.get_info().backend == wgpu::Backend::Gl,
         requested_split(),
         layers,
@@ -1651,59 +1899,60 @@ async fn open_backend(
     // atomics on images: their buffers and images.
     let mobile = cfg!(target_os = "android");
     let compatibility = crate::android_runtime::compatibility();
-    let features = timing::GpuTimer::features(&adapter)
-        | if compatibility || mobile {
-            wgpu::Features::empty()
-        } else {
-            cull::Cull::features(&adapter)
-        }
-        | oit::features(&adapter)
-        | (adapter.features()
-            & (if compatibility || mobile {
-                wgpu::Features::empty()
-            } else {
-                wgpu::Features::INDIRECT_FIRST_INSTANCE
-                    | if mobile {
-                        wgpu::Features::empty()
-                    } else {
-                        wgpu::Features::MAPPABLE_PRIMARY_BUFFERS
-                    }
-            } | wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
-                | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
-                | wgpu::Features::RG11B10UFLOAT_RENDERABLE
-                | wgpu::Features::SUBGROUP
-                | wgpu::Features::VERTEX_WRITABLE_STORAGE
-                | wgpu::Features::CLEAR_TEXTURE
-                | wgpu::Features::TEXTURE_ATOMIC));
+    let gl = info.backend == wgpu::Backend::Gl;
+    let conservative_mobile =
+        mobile && is_conservative_mobile_adapter(&info.name, info.vendor, &info.driver);
+    let use_compat_profile = compatibility || conservative_mobile || (mobile && gl);
+    let features = requested_device_features(
+        adapter.features(),
+        mobile,
+        compatibility,
+        conservative_mobile,
+        gl,
+        timing::GpuTimer::features(&adapter),
+        cull::Cull::features(&adapter),
+        oit::features(&adapter),
+    );
+    let required_limits = if use_compat_profile {
+        mobile_compat_limits(&limits, gl)
+    } else {
+        limits.clone()
+    };
     let driver = format!("{} {}", info.driver, info.driver_info);
     startup_step(format_args!(
-        "requesting the device (driver {}) with features [{features}] and the adapter's \
-         limits (buffers up to {} bytes, storage bindings up to {} bytes, {} texture layers)",
+        "requesting the device (driver {}, compat={use_compat_profile}) with features [{features}] \
+         and limits (buffers up to {} bytes, storage bindings up to {} bytes, {} texture layers)",
         match driver.trim() {
             "" => "unnamed",
             driver => driver,
         },
-        limits.max_buffer_size,
-        limits.max_storage_buffer_binding_size,
-        limits.max_texture_array_layers,
+        required_limits.max_buffer_size,
+        required_limits.max_storage_buffer_binding_size,
+        required_limits.max_texture_array_layers,
     ));
     let desc = wgpu::DeviceDescriptor {
         // Mobile drivers can spend hundreds of milliseconds reserving a new
         // 128-256 MiB pool block. This changes allocation granularity, not
         // resource limits, shader features, texture quality or geometry.
-        memory_hints: if cfg!(target_os = "android") {
+        memory_hints: if mobile {
             wgpu::MemoryHints::MemoryUsage
         } else {
             wgpu::MemoryHints::Performance
         },
-        label: Some("Horizon device"),
+        label: Some(if use_compat_profile {
+            "Horizon device (compat)"
+        } else {
+            "Horizon device"
+        }),
         required_features: features,
-        required_limits: limits.clone(),
+        required_limits,
         ..Default::default()
     };
     #[cfg(not(target_os = "macos"))]
     let opened = match info.backend {
-        wgpu::Backend::Vulkan => horizon_hdr::open_vulkan_device(&adapter, &desc),
+        wgpu::Backend::Vulkan if !(mobile && use_compat_profile) => {
+            horizon_hdr::open_vulkan_device(&adapter, &desc)
+        }
         _ => None,
     };
     #[cfg(target_os = "macos")]
@@ -1714,15 +1963,15 @@ async fn open_backend(
     };
     // Graceful degradation for Android / mobile GPUs (Mali-G52, Unisoc, PowerVR, legacy GLES 3.0):
     // if full features/limits fail device creation, retry in compatibility mode with empty optional
-    // features and clamped downlevel limits before giving up on this backend.
+    // features and strictly clamped downlevel limits before falling back to the next backend (GLES 3.0).
     let opened = match opened {
         Ok(ok) => Ok(ok),
-        Err(first_err) if cfg!(target_os = "android") => {
+        Err(first_err) if mobile && !use_compat_profile => {
             log::warn!(
-                "Horizon renderer: {name} device open failed with full features ({first_err});                  retrying {name} in compatibility mode"
+                "Horizon renderer: {name} device open failed with full features ({first_err}); \
+                 retrying {name} in compatibility mode"
             );
-            let compat_limits =
-                mobile_compat_limits(&limits, info.backend == wgpu::Backend::Gl);
+            let compat_limits = mobile_compat_limits(&limits, gl);
             let compat_desc = wgpu::DeviceDescriptor {
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
                 label: Some("Horizon device (compat)"),
@@ -1925,9 +2174,9 @@ impl Renderer {
             }
             None => open_device(&window, offscreen, api, layers).await?,
         };
-        // Computed once: the sprite arrays, the shaders' constants and the
-        // shader pack atlas all cut the sprites by it.
-        let split = check_layers(&adapter, layers)?;
+        // Computed once from the opened device's limits (which may be clamped in
+        // compatibility mode): the sprite arrays, shaders, and pack atlas all share it.
+        let split = check_device_layers(&device, &adapter, layers)?;
         if split < sprite_split() {
             log::info!("Horizon: {split} block textures per array (the GPU's limit)");
         }
@@ -1937,6 +2186,7 @@ impl Renderer {
         crate::graphics::suggest_reduced_far_detail(crate::graphics::lod_capped(&info));
         let size = window.inner_size();
         let max_side = device.limits().max_texture_dimension_2d;
+        let mut initial_surface_unconfigured = false;
         let (config, present_modes, hdr_output) = if let Some(surface) = &surface {
             let mut config = surface
                 .get_default_config(
@@ -1981,16 +2231,38 @@ impl Renderer {
                     config.width, config.height, config.format, config.present_mode
                 ));
             }
-            let presentation = config.clone();
-            #[cfg(target_os = "android")]
             let presentation = {
-                let mut presentation = presentation;
-                let physical = window.outer_size();
-                presentation.width = physical.width.max(1);
-                presentation.height = physical.height.max(1);
-                presentation
+                #[cfg(target_os = "android")]
+                {
+                    let physical = window.outer_size();
+                    clamped_surface_extent(physical.width, physical.height, max_side).map(|[w, h]| {
+                        let mut presentation = config.clone();
+                        presentation.width = w;
+                        presentation.height = h;
+                        presentation
+                    })
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    clamped_surface_extent(config.width, config.height, max_side).map(|[w, h]| {
+                        let mut presentation = config.clone();
+                        presentation.width = w;
+                        presentation.height = h;
+                        presentation
+                    })
+                }
             };
-            surface.configure(&device, &presentation);
+            if let Some(presentation) = presentation {
+                if let Err(e) = Self::configure(&device, surface, &presentation, None, &device_lost)
+                {
+                    log::warn!(
+                        "Horizon renderer: initial surface configure failed ({e}); will retry"
+                    );
+                    initial_surface_unconfigured = true;
+                }
+            } else {
+                initial_surface_unconfigured = true;
+            }
             let hdr_output = hdr::output(&caps);
             crate::graphics::offer_hdr(hdr_output.is_some());
             if previous.is_none() {
@@ -3770,7 +4042,10 @@ impl Renderer {
             #[cfg(target_os = "android")]
             {
                 let p = window.outer_size();
-                (u64::from(p.width.max(1)) << 32) | u64::from(p.height.max(1))
+                match clamped_surface_extent(p.width, p.height, max_side) {
+                    Some([w, h]) => (u64::from(w) << 32) | u64::from(h),
+                    None => 0,
+                }
             }
             #[cfg(not(target_os = "android"))]
             {
@@ -3967,7 +4242,7 @@ impl Renderer {
             info,
             suspended: !drawable_size(size.width, size.height, max_side),
             acquire_validation_failures: 0,
-            surface_unconfigured: false,
+            surface_unconfigured: initial_surface_unconfigured,
             surface_extent: std::sync::atomic::AtomicU64::new(surface_extent),
             drawn_sections: 0,
             section_draws: 0,
@@ -4112,6 +4387,8 @@ impl Renderer {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
         self.surface = None;
+        self.suspended = true;
+        self.surface_unconfigured = true;
         #[cfg(target_os = "android")]
         let spare = {
             drop(spare);
@@ -4121,9 +4398,7 @@ impl Renderer {
             Some(surface) => surface,
             None => self.instance.create_surface(self.window.clone())?,
         };
-        let sc = self.surface_config();
-        let max_dim = self.device.limits().max_texture_dimension_2d;
-        let configured = if drawable_size(sc.width, sc.height, max_dim) {
+        let configured = if let Some(sc) = self.drawable_surface_config() {
             Self::configure(
                 &self.device,
                 &surface,
@@ -4131,22 +4406,30 @@ impl Renderer {
                 self.hdr.as_ref(),
                 &self.device_lost,
             )
+            .map(|()| [sc.width, sc.height])
         } else {
             Err("surface extent not yet drawable".into())
         };
-        if let Err(e) = &configured {
-            log::warn!(
-                "Horizon renderer: the new window surface did not configure ({e}); retrying"
-            );
+        match configured {
+            Ok([w, h]) => {
+                self.surface_extent.store(
+                    (u64::from(w) << 32) | u64::from(h),
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+                self.surface_unconfigured = false;
+            }
+            Err(e) => {
+                log::warn!(
+                    "Horizon renderer: the new window surface did not configure ({e}); retrying"
+                );
+                self.surface_unconfigured = true;
+            }
         }
-        if configured.is_ok() {
-            let sc = self.surface_config();
-            self.surface_extent.store(
-                (u64::from(sc.width) << 32) | u64::from(sc.height),
-                std::sync::atomic::Ordering::Relaxed,
-            );
+        let depth_size = self.depth.texture().size();
+        if depth_size.width != self.config.width || depth_size.height != self.config.height {
+            self.depth = Self::depth(&self.device, &self.config);
+            self.invalidate_menu_blur();
         }
-        self.surface_unconfigured = configured.is_err();
         self.surface = Some(surface);
         self.suspended = false;
         Ok(())
@@ -4638,18 +4921,22 @@ impl Renderer {
     /// Follows the window to `width` x `height`. A size the swapchain can't take
     /// ([`drawable_size`]) keeps the last one and draws nothing until the next.
     pub fn resize(&mut self, width: u32, height: u32) {
+        let max = self.device.limits().max_texture_dimension_2d;
         #[cfg(target_os = "android")]
         if self.surface.is_none() && self.offscreen.is_none() {
             // A resize can precede Resumed. Keep the windowed renderer suspended
             // until its new ANativeWindow exists; absence is not offscreen intent.
-            if width > 0 && height > 0 {
-                self.config.width = width;
-                self.config.height = height;
+            if let Some([w, h]) = clamped_surface_extent(width, height, max)
+                && [self.config.width, self.config.height] != [w, h]
+            {
+                self.config.width = w;
+                self.config.height = h;
+                self.depth = Self::depth(&self.device, &self.config);
+                self.invalidate_menu_blur();
             }
             self.suspended = true;
             return;
         }
-        let max = self.device.limits().max_texture_dimension_2d;
         self.suspended = !drawable_size(width, height, max);
         if self.suspended {
             return;
@@ -4661,7 +4948,10 @@ impl Renderer {
             #[cfg(target_os = "android")]
             let need_surface = {
                 let p = self.window.outer_size();
-                let extent = (u64::from(p.width.max(1)) << 32) | u64::from(p.height.max(1));
+                let extent = match clamped_surface_extent(p.width, p.height, max) {
+                    Some([w, h]) => (u64::from(w) << 32) | u64::from(h),
+                    None => 0,
+                };
                 self.surface_unconfigured
                     || self
                         .surface_extent
@@ -4669,14 +4959,18 @@ impl Renderer {
                         != extent
             };
             #[cfg(not(target_os = "android"))]
-            let need_surface = size_changed;
+            let need_surface = size_changed || self.surface_unconfigured;
             if need_surface {
                 self.configure_surface();
             }
         } else if size_changed {
             self.offscreen = Some(Self::offscreen_target(&self.device, &self.config));
         }
-        if size_changed {
+        let depth_size = self.depth.texture().size();
+        if size_changed
+            || depth_size.width != self.config.width
+            || depth_size.height != self.config.height
+        {
             self.depth = Self::depth(&self.device, &self.config);
             self.invalidate_menu_blur();
         }
@@ -5303,27 +5597,35 @@ impl Renderer {
         }
         Ok(())
     }
-    /// Configures the window surface again. One that fails is still the one
-    /// wgpu configured before, which acquisition reports as a validation error.
-    fn configure_surface(&self) {
-        if let Some(surface) = &self.surface {
-            let sc = self.surface_config();
-            match Self::configure(
-                &self.device,
-                surface,
-                &sc,
-                self.hdr.as_ref(),
-                &self.device_lost,
-            ) {
-                Ok(()) => {
-                    self.surface_extent.store(
-                        (u64::from(sc.width) << 32) | u64::from(sc.height),
-                        std::sync::atomic::Ordering::Relaxed,
-                    );
-                }
-                Err(e) => {
-                    log::warn!("Horizon renderer: the window surface did not configure ({e})");
-                }
+    /// Configures the window surface again, updating `surface_unconfigured` and
+    /// `surface_extent`. Returns `true` when the surface is configured and ready to acquire.
+    fn configure_surface(&mut self) -> bool {
+        let Some(surface) = &self.surface else {
+            return false;
+        };
+        let Some(sc) = self.drawable_surface_config() else {
+            self.surface_unconfigured = true;
+            return false;
+        };
+        match Self::configure(
+            &self.device,
+            surface,
+            &sc,
+            self.hdr.as_ref(),
+            &self.device_lost,
+        ) {
+            Ok(()) => {
+                self.surface_extent.store(
+                    (u64::from(sc.width) << 32) | u64::from(sc.height),
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+                self.surface_unconfigured = false;
+                true
+            }
+            Err(e) => {
+                log::warn!("Horizon renderer: the window surface did not configure ({e})");
+                self.surface_unconfigured = true;
+                false
             }
         }
     }
@@ -5356,11 +5658,17 @@ impl Renderer {
     /// HDR10 or scRGB while HDR output is on.
     fn surface_config(&self) -> wgpu::SurfaceConfiguration {
         let mut config = self.config.clone();
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
         #[cfg(target_os = "android")]
         if self.offscreen.is_none() {
             let physical = self.window.outer_size();
-            config.width = physical.width.max(1);
-            config.height = physical.height.max(1);
+            config.width = physical.width.clamp(1, max_dim);
+            config.height = physical.height.clamp(1, max_dim);
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            config.width = config.width.clamp(1, max_dim);
+            config.height = config.height.clamp(1, max_dim);
         }
         if let Some(hdr) = &self.hdr {
             config.format = hdr.output.format();
@@ -5369,6 +5677,25 @@ impl Renderer {
             config.usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
         }
         config
+    }
+    /// Returns a surface configuration only when the underlying window has a non-zero
+    /// drawable extent, clamped to `max_texture_dimension_2d`.
+    fn drawable_surface_config(&self) -> Option<wgpu::SurfaceConfiguration> {
+        let max_dim = self.device.limits().max_texture_dimension_2d;
+        #[cfg(target_os = "android")]
+        let [width, height] = if self.offscreen.is_none() {
+            let physical = self.window.outer_size();
+            clamped_surface_extent(physical.width, physical.height, max_dim)?
+        } else {
+            clamped_surface_extent(self.config.width, self.config.height, max_dim)?
+        };
+        #[cfg(not(target_os = "android"))]
+        let [width, height] =
+            clamped_surface_extent(self.config.width, self.config.height, max_dim)?;
+        let mut config = self.surface_config();
+        config.width = width;
+        config.height = height;
+        Some(config)
     }
     /// The F3 screen's HDR line while the setting is on: the swapchain HDR presents to with
     /// its paper white and peak, or that the surface offers none.
@@ -6062,26 +6389,15 @@ impl Renderer {
             startup_step(format_args!("acquiring the first frame"));
             self.first_frame = FirstFrame::Submit;
         }
-        if self.surface_unconfigured
-            && let Some(surface) = &self.surface
-        {
+        if self.surface_unconfigured && self.surface.is_some() {
             // Acquiring from it would panic: configure it again, or skip the
             // frame. A lost device never configures it.
             if self.device_lost.load(std::sync::atomic::Ordering::Relaxed) {
                 return Err("the graphics device was lost".into());
             }
-            if Self::configure(
-                &self.device,
-                surface,
-                &self.surface_config(),
-                self.hdr.as_ref(),
-                &self.device_lost,
-            )
-            .is_err()
-            {
+            if !self.configure_surface() {
                 return Ok(false);
             }
-            self.surface_unconfigured = false;
         }
         let acquire = Instant::now();
         let acquired = self.surface.as_ref().map(|s| s.get_current_texture());
@@ -9847,14 +10163,20 @@ mod tests {
     fn powervr_and_android_fallback_chains_cover_legacy_gpus() {
         use super::{
             GraphicsApi, backend_order, is_conservative_mobile_adapter, is_powervr_adapter,
-            mobile_compat_limits,
         };
         assert!(is_powervr_adapter("PowerVR Rogue GE8320", 0x1010, "imgtec"));
         assert!(is_powervr_adapter("PowerVR GM9446", 0, "pvr"));
         assert!(is_powervr_adapter("PowerVR DXT-48-1536", 0, ""));
+        assert!(is_powervr_adapter("IMG CXT-48-1536", 0, ""));
+        assert!(is_powervr_adapter("IMG A-Series AXM", 0, ""));
         assert!(is_conservative_mobile_adapter("Mali-G52 MC2", 0x13b5, "ARM"));
+        assert!(is_conservative_mobile_adapter("Mali-G51 MP4", 0x13b5, "ARM"));
+        assert!(is_conservative_mobile_adapter("Mali-G31", 0x13b5, "ARM"));
+        assert!(is_conservative_mobile_adapter("Mali-T830", 0x13b5, "ARM"));
         assert!(is_conservative_mobile_adapter("Unisoc T606", 0, "unisoc"));
+        assert!(is_conservative_mobile_adapter("SC9863A GPU", 0, "sprd"));
         assert!(!is_conservative_mobile_adapter("Adreno (TM) 750", 0x5143, "Qualcomm"));
+        assert!(!is_conservative_mobile_adapter("Mali-G78 MP14", 0x13b5, "ARM"));
         assert_eq!(
             backend_order(GraphicsApi::Auto, "android", false),
             [wgpu::Backends::VULKAN, wgpu::Backends::GL]
@@ -9867,10 +10189,6 @@ mod tests {
             backend_order(GraphicsApi::OpenGl, "android", false),
             [wgpu::Backends::GL]
         );
-        let gl_limits = mobile_compat_limits(&wgpu::Limits::downlevel_webgl2_defaults(), true);
-        assert!(gl_limits.max_texture_dimension_2d >= 2048);
-        let vk_limits = mobile_compat_limits(&wgpu::Limits::downlevel_defaults(), false);
-        assert!(vk_limits.max_texture_dimension_2d >= 2048);
     }
 
     #[test]
@@ -9883,12 +10201,189 @@ mod tests {
             "vulkan.powervr.so"
         ));
         assert!(is_powervr_adapter("B-Series BXM", 0, ""));
+        assert!(is_powervr_adapter("IMG GT7400", 0, ""));
         assert!(!is_powervr_adapter(
             "Qualcomm Adreno 710",
             0x5143,
             "Qualcomm driver"
         ));
         assert!(!is_powervr_adapter("Mali-G57 MC2", 0x13b5, "ARM"));
+    }
+
+    #[test]
+    fn powervr_compat_limits_strictly_clamp_against_legacy_and_32bit_adapters() {
+        use super::{SPRITE_SPLIT, mobile_compat_limits, mobile_compat_limits_for_arch};
+
+        // Legacy GLES 3.0 adapter with stricter limits than downlevel_webgl2_defaults()
+        // (e.g. PowerVR GE8320 / Unisoc SC9863A on 32-bit Android).
+        let tiny_gles = wgpu::Limits {
+            max_texture_dimension_1d: 2048,
+            max_texture_dimension_2d: 2048,
+            max_texture_dimension_3d: 256,
+            max_texture_array_layers: 512,
+            max_uniform_buffers_per_shader_stage: 8,
+            max_sampled_textures_per_shader_stage: 12,
+            max_samplers_per_shader_stage: 12,
+            max_storage_buffers_per_shader_stage: 0,
+            max_storage_textures_per_shader_stage: 0,
+            max_storage_buffer_binding_size: 0,
+            max_buffer_size: 64 << 20,
+            min_uniform_buffer_offset_alignment: 512,
+            min_storage_buffer_offset_alignment: 512,
+            max_inter_stage_shader_variables: 12,
+            max_color_attachments: 4,
+            ..wgpu::Limits::downlevel_webgl2_defaults()
+        };
+        let clamped_gles = mobile_compat_limits_for_arch(&tiny_gles, true, true);
+        assert!(
+            clamped_gles.check_limits(&tiny_gles),
+            "clamped GLES limits must never exceed adapter limits"
+        );
+        assert_eq!(clamped_gles.max_texture_array_layers, 512);
+        assert_eq!(clamped_gles.max_buffer_size, 64 << 20);
+        assert_eq!(clamped_gles.min_uniform_buffer_offset_alignment, 512);
+        assert_eq!(clamped_gles.max_uniform_buffers_per_shader_stage, 8);
+        assert_eq!(clamped_gles.max_inter_stage_shader_variables, 12);
+
+        // Mali-G52 (Helio G85) Vulkan compat: preserves up to SPRITE_SPLIT layers,
+        // clamps 32-bit buffer/storage ceilings cleanly.
+        let mali_g52 = wgpu::Limits {
+            max_texture_dimension_2d: 8192,
+            max_texture_array_layers: 2048,
+            max_buffer_size: 512 << 20,
+            max_storage_buffer_binding_size: 128 << 20,
+            min_uniform_buffer_offset_alignment: 64,
+            ..wgpu::Limits::defaults()
+        };
+        let clamped_32 = mobile_compat_limits_for_arch(&mali_g52, false, true);
+        assert!(clamped_32.check_limits(&mali_g52));
+        assert_eq!(clamped_32.max_texture_array_layers, SPRITE_SPLIT);
+        assert_eq!(clamped_32.max_buffer_size, 128 << 20);
+        assert_eq!(clamped_32.max_storage_buffer_binding_size, 64 << 20);
+        assert!(clamped_32.min_uniform_buffer_offset_alignment >= 256);
+
+        let clamped_64 = mobile_compat_limits_for_arch(&mali_g52, false, false);
+        assert!(clamped_64.check_limits(&mali_g52));
+        assert_eq!(clamped_64.max_texture_array_layers, SPRITE_SPLIT);
+        assert_eq!(clamped_64.max_buffer_size, 256 << 20);
+
+        // Adapter with > SPRITE_SPLIT layers still caps to SPRITE_SPLIT in compat mode.
+        let huge = wgpu::Limits {
+            max_texture_array_layers: 8192,
+            ..wgpu::Limits::defaults()
+        };
+        let clamped_huge = mobile_compat_limits(&huge, false);
+        assert!(clamped_huge.check_limits(&huge));
+        assert_eq!(clamped_huge.max_texture_array_layers, SPRITE_SPLIT);
+    }
+
+    #[test]
+    fn powervr_and_conservative_mobile_clamp_optional_device_features() {
+        use super::requested_device_features;
+
+        let all = wgpu::Features::TIMESTAMP_QUERY
+            | wgpu::Features::SHADER_EARLY_DEPTH_TEST
+            | wgpu::Features::FLOAT32_BLENDABLE
+            | wgpu::Features::INDIRECT_FIRST_INSTANCE
+            | wgpu::Features::MAPPABLE_PRIMARY_BUFFERS
+            | wgpu::Features::SUBGROUP
+            | wgpu::Features::TEXTURE_ATOMIC
+            | wgpu::Features::VERTEX_WRITABLE_STORAGE
+            | wgpu::Features::CLEAR_TEXTURE;
+
+        // Conservative mobile (PowerVR / Mali-G52 / Unisoc), compatibility mode, and mobile GLES
+        // must request zero optional extensions.
+        assert_eq!(
+            requested_device_features(
+                all,
+                true,
+                false,
+                true,
+                false,
+                wgpu::Features::TIMESTAMP_QUERY,
+                wgpu::Features::SHADER_EARLY_DEPTH_TEST,
+                wgpu::Features::FLOAT32_BLENDABLE,
+            ),
+            wgpu::Features::empty()
+        );
+        assert_eq!(
+            requested_device_features(
+                all,
+                true,
+                true,
+                false,
+                false,
+                wgpu::Features::TIMESTAMP_QUERY,
+                wgpu::Features::SHADER_EARLY_DEPTH_TEST,
+                wgpu::Features::FLOAT32_BLENDABLE,
+            ),
+            wgpu::Features::empty()
+        );
+        assert_eq!(
+            requested_device_features(
+                all,
+                true,
+                false,
+                false,
+                true,
+                wgpu::Features::TIMESTAMP_QUERY,
+                wgpu::Features::SHADER_EARLY_DEPTH_TEST,
+                wgpu::Features::FLOAT32_BLENDABLE,
+            ),
+            wgpu::Features::empty()
+        );
+
+        // Non-conservative Android Vulkan never requests TIMESTAMP_QUERY, CULL, or desktop-only
+        // indirect/mappable features.
+        let modern_android = requested_device_features(
+            all,
+            true,
+            false,
+            false,
+            false,
+            wgpu::Features::TIMESTAMP_QUERY,
+            wgpu::Features::SHADER_EARLY_DEPTH_TEST,
+            wgpu::Features::FLOAT32_BLENDABLE,
+        );
+        assert!(!modern_android.contains(wgpu::Features::TIMESTAMP_QUERY));
+        assert!(!modern_android.contains(wgpu::Features::SHADER_EARLY_DEPTH_TEST));
+        assert!(!modern_android.contains(wgpu::Features::INDIRECT_FIRST_INSTANCE));
+        assert!(!modern_android.contains(wgpu::Features::MAPPABLE_PRIMARY_BUFFERS));
+        assert!(modern_android.contains(wgpu::Features::FLOAT32_BLENDABLE));
+
+        // Desktop keeps full features.
+        let desktop = requested_device_features(
+            all,
+            false,
+            false,
+            false,
+            false,
+            wgpu::Features::TIMESTAMP_QUERY,
+            wgpu::Features::SHADER_EARLY_DEPTH_TEST,
+            wgpu::Features::FLOAT32_BLENDABLE,
+        );
+        assert!(desktop.contains(wgpu::Features::TIMESTAMP_QUERY));
+        assert!(desktop.contains(wgpu::Features::INDIRECT_FIRST_INSTANCE));
+        assert!(desktop.contains(wgpu::Features::MAPPABLE_PRIMARY_BUFFERS));
+    }
+
+    #[test]
+    fn powervr_surface_extent_guards_zero_and_oversized_lifecycle_transitions() {
+        use super::clamped_surface_extent;
+
+        // Pause/resume/rotation transient zero extents must not forge a 1x1 swapchain.
+        assert_eq!(clamped_surface_extent(0, 0, 4096), None);
+        assert_eq!(clamped_surface_extent(0, 1080, 4096), None);
+        assert_eq!(clamped_surface_extent(2400, 0, 4096), None);
+        assert_eq!(clamped_surface_extent(1080, 2400, 0), None);
+
+        // Oversized physical display on legacy 2048-max GLES 3.0 GPU clamps safely.
+        assert_eq!(clamped_surface_extent(2400, 1080, 2048), Some([2048, 1080]));
+        assert_eq!(clamped_surface_extent(1080, 2400, 2048), Some([1080, 2048]));
+
+        // Normal portrait <-> landscape rotation stays exact.
+        assert_eq!(clamped_surface_extent(1080, 2400, 8192), Some([1080, 2400]));
+        assert_eq!(clamped_surface_extent(2400, 1080, 8192), Some([2400, 1080]));
     }
     #[test]
     fn auto_tries_vulkan_then_directx_12_then_opengl() {

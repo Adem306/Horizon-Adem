@@ -245,54 +245,195 @@ mod input_tests {
 // Disposable decoded-audio and empty mesh buffers only, not total RAM/VRAM.
 static CACHE_BUDGET_MIB: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static DEVICE_MEMORY_MIB: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Default disposable cache budget (MiB) when neither an override nor device RAM is known.
+pub const DEFAULT_CACHE_BUDGET_MIB: u32 = 80;
+/// Absolute upper bound on disposable cache memory (MiB).
+pub const MAX_CACHE_BUDGET_MIB: u32 = 1024;
+/// Low-RAM threshold (4 GB class devices, e.g. 4096 MiB / Helio G85) where strict
+/// single-entry eviction is enforced even under automatic budgeting.
+const LOW_RAM_THRESHOLD_MIB: u32 = 4608;
+
 pub fn configure_device_memory_mib(mib: u32) {
     DEVICE_MEMORY_MIB.store(mib, Ordering::Relaxed);
 }
 pub fn device_memory_mib() -> u32 {
     DEVICE_MEMORY_MIB.load(Ordering::Relaxed)
 }
+/// Parses `MemTotal:` from `/proc/meminfo` text and returns physical RAM in MiB.
+pub fn parse_meminfo_total_mib(meminfo: &str) -> Option<u32> {
+    for line in meminfo.lines() {
+        if let Some(rest) = line.strip_prefix("MemTotal:") {
+            let kib: u64 = rest.split_whitespace().next()?.parse().ok()?;
+            if kib == 0 {
+                return None;
+            }
+            return Some((kib / 1024).min(u64::from(u32::MAX)) as u32);
+        }
+    }
+    None
+}
+/// Detects physical device RAM from `/proc/meminfo` when not already configured
+/// and records it for memory-class cache budgeting.
+pub fn detect_and_configure_device_memory_mib() -> u32 {
+    let current = DEVICE_MEMORY_MIB.load(Ordering::Relaxed);
+    if current != 0 {
+        return current;
+    }
+    if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo")
+        && let Some(mib) = parse_meminfo_total_mib(&meminfo)
+    {
+        DEVICE_MEMORY_MIB.store(mib, Ordering::Relaxed);
+        return mib;
+    }
+    0
+}
 /// Recommends a safe disposable cache ceiling based on physical device RAM.
 pub fn recommended_cache_budget_mib(total_ram_mib: u32) -> u32 {
     if total_ram_mib == 0 {
-        80
+        DEFAULT_CACHE_BUDGET_MIB
     } else if total_ram_mib <= 3072 {
         32
-    } else if total_ram_mib <= 4608 {
+    } else if total_ram_mib <= LOW_RAM_THRESHOLD_MIB {
         48
     } else if total_ram_mib <= 6656 {
         64
     } else {
-        80
+        DEFAULT_CACHE_BUDGET_MIB
+    }
+}
+/// Hard safety ceiling for explicit cache-budget overrides based on physical RAM,
+/// preventing an over-provisioned config from triggering Android LMK kills.
+pub fn max_safe_cache_budget_mib(total_ram_mib: u32) -> u32 {
+    if total_ram_mib == 0 {
+        MAX_CACHE_BUDGET_MIB
+    } else {
+        (total_ram_mib / 8).clamp(32, MAX_CACHE_BUDGET_MIB)
+    }
+}
+/// Resolves the effective disposable cache budget (MiB) from an optional user override
+/// (`0` = automatic) and detected physical device RAM (`0` = unknown).
+pub fn effective_cache_budget_mib(configured_mib: u32, device_ram_mib: u32) -> u32 {
+    if configured_mib == 0 {
+        recommended_cache_budget_mib(device_ram_mib)
+    } else {
+        configured_mib.min(max_safe_cache_budget_mib(device_ram_mib))
     }
 }
 pub fn configure_cache_budget(mib: u32) {
-    CACHE_BUDGET_MIB.store(mib.min(1024), Ordering::Relaxed);
+    CACHE_BUDGET_MIB.store(mib.min(MAX_CACHE_BUDGET_MIB), Ordering::Relaxed);
 }
 pub fn cache_budget_overridden() -> bool {
-    CACHE_BUDGET_MIB.load(Ordering::Relaxed) != 0
+    if CACHE_BUDGET_MIB.load(Ordering::Relaxed) != 0 {
+        return true;
+    }
+    let ram = DEVICE_MEMORY_MIB.load(Ordering::Relaxed);
+    ram != 0 && ram <= LOW_RAM_THRESHOLD_MIB
 }
 pub fn mesh_cache_budget() -> usize {
-    cache_budgets(CACHE_BUDGET_MIB.load(Ordering::Relaxed)).0
+    cache_budgets_for_device(
+        CACHE_BUDGET_MIB.load(Ordering::Relaxed),
+        DEVICE_MEMORY_MIB.load(Ordering::Relaxed),
+    )
+    .0
 }
 pub fn sound_cache_budget() -> usize {
-    cache_budgets(CACHE_BUDGET_MIB.load(Ordering::Relaxed)).1
+    cache_budgets_for_device(
+        CACHE_BUDGET_MIB.load(Ordering::Relaxed),
+        DEVICE_MEMORY_MIB.load(Ordering::Relaxed),
+    )
+    .1
 }
-fn cache_budgets(mib: u32) -> (usize, usize) {
-    let bytes = if mib == 0 { 80 } else { mib.min(1024) } as usize * (1 << 20);
+fn cache_budgets_for_device(configured_mib: u32, device_ram_mib: u32) -> (usize, usize) {
+    let effective = effective_cache_budget_mib(configured_mib, device_ram_mib);
+    let bytes = effective as usize * (1 << 20);
     (bytes / 5, bytes - bytes / 5)
 }
 #[cfg(test)]
+fn cache_budgets(mib: u32) -> (usize, usize) {
+    cache_budgets_for_device(mib, 0)
+}
+#[cfg(test)]
 mod cache_budget_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    static BUDGET_TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn default_preserves_existing_sizes_and_custom_total_is_bounded() {
-        assert_eq!(super::cache_budgets(0), (16 << 20, 64 << 20));
-        assert_eq!(super::recommended_cache_budget_mib(2048), 32);
-        assert_eq!(super::recommended_cache_budget_mib(4096), 48);
-        assert_eq!(super::recommended_cache_budget_mib(6144), 64);
-        assert_eq!(super::recommended_cache_budget_mib(8192), 80);
+        assert_eq!(cache_budgets(0), (16 << 20, 64 << 20));
+        assert_eq!(recommended_cache_budget_mib(2048), 32);
+        assert_eq!(recommended_cache_budget_mib(4096), 48);
+        assert_eq!(recommended_cache_budget_mib(6144), 64);
+        assert_eq!(recommended_cache_budget_mib(8192), 80);
         for mib in [1, 16, 32, 64, 128, 1024] {
-            let (mesh, sound) = super::cache_budgets(mib);
+            let (mesh, sound) = cache_budgets(mib);
             assert_eq!(mesh + sound, mib as usize * (1 << 20));
         }
+    }
+
+    #[test]
+    fn auto_budget_scales_by_device_memory_class_and_caps_oversized_overrides() {
+        // Automatic mode (configured = 0) scales down for low-RAM classes.
+        assert_eq!(effective_cache_budget_mib(0, 0), 80);
+        assert_eq!(effective_cache_budget_mib(0, 2048), 32);
+        assert_eq!(effective_cache_budget_mib(0, 3072), 32);
+        assert_eq!(effective_cache_budget_mib(0, 4096), 48);
+        assert_eq!(effective_cache_budget_mib(0, 6144), 64);
+        assert_eq!(effective_cache_budget_mib(0, 8192), 80);
+
+        // Explicit overrides respect per-device safety ceiling (1/8th RAM, clamped [32, 1024]).
+        assert_eq!(effective_cache_budget_mib(1024, 2048), 256);
+        assert_eq!(effective_cache_budget_mib(1024, 3072), 384);
+        assert_eq!(effective_cache_budget_mib(1024, 4096), 512);
+        assert_eq!(effective_cache_budget_mib(1024, 8192), 1024);
+        assert_eq!(effective_cache_budget_mib(64, 4096), 64);
+
+        // Mesh (20%) + sound (80%) split always sums cleanly to effective budget.
+        let (mesh_4g, sound_4g) = cache_budgets_for_device(0, 4096);
+        assert_eq!(mesh_4g + sound_4g, 48 << 20);
+        assert!(mesh_4g < (16 << 20));
+        assert!(sound_4g < (64 << 20));
+    }
+
+    #[test]
+    fn meminfo_parser_extracts_total_mib_safely() {
+        let sample = "MemTotal:        3891200 kB\nMemFree:          123456 kB\n";
+        assert_eq!(parse_meminfo_total_mib(sample), Some(3800));
+        assert_eq!(parse_meminfo_total_mib("MemTotal: 0 kB\n"), None);
+        assert_eq!(parse_meminfo_total_mib("MemFree: 1024 kB\n"), None);
+        assert_eq!(parse_meminfo_total_mib(""), None);
+    }
+
+    #[test]
+    fn runtime_atomics_apply_device_memory_tier_and_strict_eviction() {
+        let _guard = BUDGET_TEST_LOCK.lock().unwrap();
+        configure_cache_budget(0);
+        configure_device_memory_mib(0);
+        assert!(!cache_budget_overridden());
+        assert_eq!(mesh_cache_budget(), 16 << 20);
+        assert_eq!(sound_cache_budget(), 64 << 20);
+
+        // 4 GB class device under automatic mode enforces 48 MiB total + strict eviction.
+        configure_device_memory_mib(4096);
+        assert!(cache_budget_overridden());
+        assert_eq!(mesh_cache_budget() + sound_cache_budget(), 48 << 20);
+
+        // 8 GB class device under automatic mode uses 80 MiB without forcing strict single-entry drop.
+        configure_device_memory_mib(8192);
+        assert!(!cache_budget_overridden());
+        assert_eq!(mesh_cache_budget(), 16 << 20);
+        assert_eq!(sound_cache_budget(), 64 << 20);
+
+        // Explicit override sets overridden flag and obeys device ceiling.
+        configure_device_memory_mib(3072);
+        configure_cache_budget(1024);
+        assert!(cache_budget_overridden());
+        assert_eq!(mesh_cache_budget() + sound_cache_budget(), 384 << 20);
+
+        // Restore clean defaults for any subsequent tests.
+        configure_cache_budget(0);
+        configure_device_memory_mib(0);
     }
 }

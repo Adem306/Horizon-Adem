@@ -1574,7 +1574,7 @@ impl Launcher {
                     16.0
                 };
                 let total_avail_h = (h - card_y - bottom_reserve).clamp(220.0, 380.0);
-                let notice_h = if compact { 44.0 } else { 42.0 };
+                let notice_h = if compact { 46.0 } else { 44.0 };
                 let hero_h = ((total_avail_h - notice_h - 8.0) * 0.44).clamp(90.0, 118.0);
                 let notice_y = card_y + hero_h + 8.0;
                 let bento_y = notice_y + notice_h + 8.0;
@@ -1583,7 +1583,7 @@ impl Launcher {
                 // Mandatory Archive & Migration Notice: Horizon Android -> Diamond Launcher + Discord CTA
                 ui.rounded(content_x, notice_y, content_w, notice_h, 12.0, my3_accent_soft());
                 ui.stroke_rounded(content_x, notice_y, content_w, notice_h, 12.0, 1.5, my3_accent());
-                let disc_w = if compact { 104.0 } else { 120.0 };
+                let disc_w = if compact { 108.0 } else { 124.0 };
                 let disc_r = [
                     content_x + content_w - disc_w - 8.0,
                     notice_y + 7.0,
@@ -1602,9 +1602,9 @@ impl Launcher {
                 );
                 ui.text_clipped(
                     Face::Regular,
-                    if compact { 9.2 } else { 10.0 },
+                    if compact { 9.5 } else { 10.2 },
                     content_x + 12.0,
-                    notice_y + 22.0,
+                    notice_y + 23.0,
                     text_w,
                     my3_text(),
                     "Horizon Android will soon be archived and replaced by Diamond Launcher.",
@@ -1612,7 +1612,7 @@ impl Launcher {
                 ui.rounded(disc_r[0], disc_r[1], disc_r[2], disc_r[3], 9.0, my3_accent());
                 ui.centered_fit(
                     Face::SemiBold,
-                    10.5,
+                    11.0,
                     disc_r,
                     my3_on_accent(),
                     "Join Discord",
@@ -1838,7 +1838,7 @@ impl Launcher {
                     vec![
                         "• Uncapped Max FPS (260 FPS) with Vulkan non-blocking swapchain & 120Hz+ display".into(),
                         "• Native horizon-port-pack compiler (.jar -> .hmod) & Modrinth auto-port".into(),
-                        "• Google Sans typography, Jetpack Compose Material You UI & GoyControl snap-grid".into(),
+                        "• Crisp PixelifySans Minecraft pixel typography, Material You UI & GoyControl snap-grid".into(),
                     ]
                 } else {
                     vec![
@@ -3284,7 +3284,6 @@ impl Launcher {
                     .unwrap_or(&item.file);
                 let raw_stem = raw_stem
                     .strip_suffix(".hmod")
-                    .or_else(|| raw_stem.strip_suffix(".hmod"))
                     .or_else(|| raw_stem.strip_suffix(".jar"))
                     .or_else(|| raw_stem.strip_suffix(".hshader"))
                     .or_else(|| raw_stem.strip_suffix(".zip"))
@@ -4227,7 +4226,7 @@ impl Launcher {
             my3_text(),
             "Horizon Android Update",
         );
-        let badge_text = format!("v1.0.0  →  v{}", info.version);
+        let badge_text = format!("v{}  →  v{}", crate::updater::CURRENT_VERSION, info.version);
         let badge_w = ui.measure(Face::SemiBold, 11.0, &badge_text) + 16.0;
         let badge_r = [title_x, head_y + 24.0, badge_w, 20.0];
         ui.rounded(
@@ -4293,7 +4292,7 @@ impl Launcher {
             } else {
                 (line, Face::Regular, 11.5, my3_muted())
             };
-            ui.text(face, size, mx + 32.0, cur_ty, col, draw_text);
+            ui.text_clipped(face, size, mx + 32.0, cur_ty, box_w - 24.0, col, draw_text);
             cur_ty += line_h;
         }
         ui.set_clip(None);
@@ -4351,12 +4350,13 @@ impl Launcher {
                 );
             }
             crate::updater::UpdateStatus::Error(e) => {
-                ui.text(
+                ui.text_clipped(
                     Face::Medium,
                     11.0,
                     mx + 20.0,
                     status_y - 14.0,
-                    horizon_client::hud::rgba(239, 68, 68, 255),
+                    (mw - 40.0).max(80.0),
+                    horizon_client::ui_theme::active_theme().danger,
                     e,
                 );
             }
@@ -8710,7 +8710,9 @@ fn custom_background_poll(home: &std::path::Path) {
     let Some(key) = newest else {
         return;
     };
-    if LOADED.lock().unwrap_or_else(|e| e.into_inner()).as_ref() == Some(&key) {
+    if LOADED.lock().unwrap_or_else(|e| e.into_inner()).as_ref() == Some(&key)
+        && horizon_client::ui_theme::custom_background_loaded()
+    {
         return;
     }
     LOADING.store(true, Ordering::Relaxed);

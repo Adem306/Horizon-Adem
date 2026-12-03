@@ -164,7 +164,7 @@ impl Fonts {
                 f(horizon_theme::fonts::PIXEL_MEDIUM),
                 f(horizon_theme::fonts::PIXEL_SEMIBOLD),
                 f(horizon_theme::fonts::PIXEL_BOLD),
-                f(horizon_theme::fonts::GEIST_MONO),
+                f(horizon_theme::fonts::PIXEL_MEDIUM),
             ],
         }
     }
@@ -3588,7 +3588,7 @@ fn wordmark(atlas: &HudAtlas, batch: &mut HudBatch) {
     ui.text_centered(Face::SemiBold, size, cx, top, BOOT_TEXT, "Horizon");
     let sub_y = top + size * 1.45 + small * 0.6;
     ui.text_centered(
-        Face::Mono,
+        Face::Medium,
         small,
         cx,
         sub_y,

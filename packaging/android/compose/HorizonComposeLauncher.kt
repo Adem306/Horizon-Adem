@@ -1,5 +1,6 @@
 package dev.horizon.android.compose
 
+import android.graphics.Typeface
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -13,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +29,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
@@ -43,13 +43,10 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -58,7 +55,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,56 +65,129 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * Google Sans Typography & Jetpack Compose Material You (Material 3 Expressive 2026)
- * Android Launcher UI for Horizon Android (`crates/horizon-theme/fonts/GoogleSans-*.ttf`).
- */
-val GoogleSansFontFamily = FontFamily.SansSerif
+private const val HORIZON_DISCORD_URL = "https://discord.gg/CjyWBu2mC7"
+private const val HORIZON_GITHUB_URL = "https://github.com/GoyDevv/Horizon-Android"
 
-val HorizonGoogleSansTypography = Typography(
+/**
+ * PixelifySans Minecraft-style Pixel Typography & Jetpack Compose Material You
+ * (Material 3 Expressive) Android Launcher UI for Horizon Android v1.0.2
+ * (`crates/horizon-theme/fonts/PixelifySans-*.ttf`).
+ */
+@Composable
+fun rememberPixelifySansFontFamily(): FontFamily {
+    val context = LocalContext.current
+    return remember(context) {
+        val assetPaths = listOf(
+            "fonts/PixelifySans-Medium.ttf",
+            "fonts/PixelifySans-SemiBold.ttf",
+            "fonts/PixelifySans-Bold.ttf",
+            "PixelifySans-Medium.ttf",
+        )
+        assetPaths.firstNotNullOfOrNull { path ->
+            runCatching { FontFamily(Typeface.createFromAsset(context.assets, path)) }.getOrNull()
+        } ?: FontFamily.Monospace
+    }
+}
+
+fun buildHorizonPixelTypography(pixelFamily: FontFamily): Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = GoogleSansFontFamily,
+        fontFamily = pixelFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 36.sp,
         lineHeight = 44.sp,
         letterSpacing = (-0.5).sp,
     ),
+    displayMedium = TextStyle(
+        fontFamily = pixelFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+    ),
+    displaySmall = TextStyle(
+        fontFamily = pixelFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = pixelFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+    ),
     headlineMedium = TextStyle(
-        fontFamily = GoogleSansFontFamily,
+        fontFamily = pixelFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
     ),
+    headlineSmall = TextStyle(
+        fontFamily = pixelFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+    ),
     titleLarge = TextStyle(
-        fontFamily = GoogleSansFontFamily,
+        fontFamily = pixelFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = GoogleSansFontFamily,
+        fontFamily = pixelFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
         lineHeight = 20.sp,
     ),
+    titleSmall = TextStyle(
+        fontFamily = pixelFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = pixelFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
     bodyMedium = TextStyle(
-        fontFamily = GoogleSansFontFamily,
+        fontFamily = pixelFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 18.sp,
     ),
+    bodySmall = TextStyle(
+        fontFamily = pixelFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+    ),
     labelLarge = TextStyle(
-        fontFamily = GoogleSansFontFamily,
+        fontFamily = pixelFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = pixelFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = pixelFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
     ),
 )
 
@@ -165,6 +234,10 @@ fun HorizonMaterialYouTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val pixelFontFamily = rememberPixelifySansFontFamily()
+    val pixelTypography = remember(pixelFontFamily) {
+        buildHorizonPixelTypography(pixelFontFamily)
+    }
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -174,7 +247,7 @@ fun HorizonMaterialYouTheme(
     }
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = HorizonGoogleSansTypography,
+        typography = pixelTypography,
         content = content,
     )
 }
@@ -221,6 +294,60 @@ fun AnimatedMaterialYouAuroraBackground(modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun HorizonArchiveMigrationNoticeCard(
+    onJoinDiscord: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "ARCHIVING SOON: MOVING TO DIAMOND LAUNCHER",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Horizon Android will soon be archived and replaced by Diamond Launcher.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Button(
+                onClick = onJoinDiscord,
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Text(
+                    text = "Join Discord",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun HorizonComposeLauncherApp(
     playerName: String = "byzindian",
     profileNumber: Int = 1,
@@ -228,8 +355,18 @@ fun HorizonComposeLauncherApp(
     onLaunchGame: () -> Unit = {},
     onOpenControlEditor: () -> Unit = {},
     onRunPortPackCompiler: (HorizonCompilerMode, String) -> Unit = { _, _ -> },
+    onOpenUrl: ((String) -> Unit)? = null,
 ) {
     HorizonMaterialYouTheme {
+        val uriHandler = LocalUriHandler.current
+        val openLink: (String) -> Unit = { url ->
+            if (onOpenUrl != null) {
+                onOpenUrl(url)
+            } else {
+                runCatching { uriHandler.openUri(url) }
+            }
+        }
+
         var currentPage by remember { mutableStateOf(HorizonDestination.Play) }
         var compilerMode by remember { mutableStateOf(HorizonCompilerMode.JarMod) }
         var compilerQuery by remember { mutableStateOf("") }
@@ -292,8 +429,11 @@ fun HorizonComposeLauncherApp(
                             profileNumber = profileNumber,
                             activeModsCount = activeModsCount,
                             onLaunchGame = onLaunchGame,
+                            onOpenControlEditor = onOpenControlEditor,
                             onOpenCompiler = { currentPage = HorizonDestination.Compiler },
                             onOpenMods = { currentPage = HorizonDestination.Mods },
+                            onJoinDiscord = { openLink(HORIZON_DISCORD_URL) },
+                            onOpenGitHub = { openLink(HORIZON_GITHUB_URL) },
                         )
                         HorizonDestination.Compiler -> HorizonCompilerWorkbench(
                             mode = compilerMode,
@@ -309,7 +449,7 @@ fun HorizonComposeLauncherApp(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "${page.label} — Jetpack Compose Material You",
+                                    text = "${page.label} — Horizon Android v1.0.2",
                                     style = MaterialTheme.typography.headlineMedium,
                                 )
                             }
@@ -326,12 +466,15 @@ private fun HorizonPlayDashboard(
     profileNumber: Int,
     activeModsCount: Int,
     onLaunchGame: () -> Unit,
+    onOpenControlEditor: () -> Unit,
     onOpenCompiler: () -> Unit,
     onOpenMods: () -> Unit,
+    onJoinDiscord: () -> Unit,
+    onOpenGitHub: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 1. Hero Banner ElevatedCard with integrated Play Split Button + FilterChip Row
         ElevatedCard(
@@ -363,13 +506,13 @@ private fun HorizonPlayDashboard(
                             onClick = onLaunchGame,
                             shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 4.dp, bottomEnd = 4.dp),
                         ) {
-                            Text("Play Minecraft 26.3")
+                            Text("Play Minecraft 26.3", style = MaterialTheme.typography.labelLarge)
                         }
                         FilledTonalButton(
-                            onClick = {},
+                            onClick = onLaunchGame,
                             shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 12.dp, bottomEnd = 12.dp),
                         ) {
-                            Text("Profile $profileNumber ▾")
+                            Text("Profile $profileNumber ▾", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -378,22 +521,25 @@ private fun HorizonPlayDashboard(
                     FilterChip(
                         selected = true,
                         onClick = {},
-                        label = { Text("Renderer: Vulkan / compatibility") },
+                        label = { Text("Renderer: Vulkan / compatibility", style = MaterialTheme.typography.labelMedium) },
                     )
                     FilterChip(
                         selected = true,
                         onClick = {},
-                        label = { Text("FPS: Max Uncapped (260)") },
+                        label = { Text("FPS: Max Uncapped (260)", style = MaterialTheme.typography.labelMedium) },
                     )
                     AssistChip(
-                        onClick = {},
-                        label = { Text("Controls: GoyControl (Default Custom)") },
+                        onClick = onOpenControlEditor,
+                        label = { Text("Controls: GoyControl (Default Custom)", style = MaterialTheme.typography.labelMedium) },
                     )
                 }
             }
         }
 
-        // 2. 2-Column Material You Bento Grid (Left: What's New + Single Discord/GitHub; Right: Mod Loader & Compiler)
+        // 2. Mandatory Archive & Migration Notice Banner with working Join Discord CTA
+        HorizonArchiveMigrationNoticeCard(onJoinDiscord = onJoinDiscord)
+
+        // 3. 2-Column Material You Bento Grid (Left: What's New + Discord/GitHub; Right: Mod Loader & Compiler)
         Row(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -415,14 +561,26 @@ private fun HorizonPlayDashboard(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        Text("• Uncapped Max FPS (260 FPS) with Vulkan non-blocking swapchain & 120Hz+ display")
-                        Text("• NOTICE: Horizon Android will soon be archived and replaced by Diamond Launcher — Join Discord: https://discord.gg/CjyWBu2mC7")
-                        Text("• Native horizon-port-pack compiler (.jar -> .hmod) & Modrinth auto-port")
-                        Text("• Google Sans typography, Jetpack Compose Material You UI & GoyControl snap-grid")
+                        Text(
+                            text = "• Uncapped Max FPS (260 FPS) with Vulkan non-blocking swapchain & 120Hz+ display",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = "• Native horizon-port-pack compiler (.jar -> .hmod) & Modrinth auto-port",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = "• Crisp PixelifySans Minecraft pixel typography, Material You UI & GoyControl snap-grid",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = {}) { Text("Discord") }
-                        FilledTonalButton(onClick = {}) { Text("GitHub") }
+                        FilledTonalButton(onClick = onJoinDiscord) {
+                            Text("Join Discord", style = MaterialTheme.typography.labelLarge)
+                        }
+                        FilledTonalButton(onClick = onOpenGitHub) {
+                            Text("GitHub", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
@@ -448,12 +606,22 @@ private fun HorizonPlayDashboard(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        Text("• Active Profile Mods: $activeModsCount enabled")
-                        Text("• 60 Built-in Horizon Mods & Shaders Ready")
+                        Text(
+                            text = "• Active Profile Mods: $activeModsCount enabled",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = "• 60 Built-in Horizon Mods & Shaders Ready",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onOpenCompiler) { Text("Open Compiler") }
-                        FilledTonalButton(onClick = onOpenMods) { Text("Browse Mods") }
+                        Button(onClick = onOpenCompiler) {
+                            Text("Open Compiler", style = MaterialTheme.typography.labelLarge)
+                        }
+                        FilledTonalButton(onClick = onOpenMods) {
+                            Text("Browse Mods", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
@@ -492,7 +660,7 @@ private fun HorizonCompilerWorkbench(
                             count = HorizonCompilerMode.entries.size,
                         ),
                     ) {
-                        Text(item.label)
+                        Text(item.label, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -508,12 +676,19 @@ private fun HorizonCompilerWorkbench(
                 onValueChange = onQueryChange,
                 modifier = Modifier.weight(1f),
                 singleLine = true,
-                placeholder = { Text("Enter Modrinth slug/URL or local .jar / .mrpack path...") },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                placeholder = {
+                    Text(
+                        text = "Enter Modrinth slug/URL or local .jar / .mrpack path...",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
             )
             Button(onClick = onExecute) {
                 Text(
-                    if (mode == HorizonCompilerMode.NativeSoBuild) "Build Native .so"
-                    else "Port & Compile"
+                    text = if (mode == HorizonCompilerMode.NativeSoBuild) "Build Native .so"
+                    else "Port & Compile",
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }

@@ -885,21 +885,6 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                         return Ok(());
                     }
                 }
-                if ext == "hnmod" {
-                    if let Ok(compiled) = horizon_client::jar_transpiler::compile_hnmod_bundle_realtime(&dest, profile_root) {
-                        on.disabled.remove(&compiled.id);
-                        on.enabled.insert(compiled.id.clone());
-                        on.save(profile_root);
-                        imported(
-                            format!(
-                                "Auto-compiled & enabled '{}' ({}.hmod) — ready in game!",
-                                compiled.title, compiled.id
-                            ),
-                            Kind::Mods,
-                        );
-                        return Ok(());
-                    }
-                }
                 if ext == "jar"
                     && let Ok(transpiled) = horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(&dest, profile_root)
                 {
@@ -1076,15 +1061,6 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                     transpiled_msg = Some(format!(
                         "Installed Horizon Modpack '{mod_id}' ({count} mods enabled) — ready in game!"
                     ));
-                } else if ext == "hnmod"
-                    && let Ok(compiled) = horizon_client::jar_transpiler::compile_hnmod_bundle_realtime(&target, &request.home)
-                {
-                    on.disabled.remove(&compiled.id);
-                    on.enabled.insert(compiled.id.clone());
-                    transpiled_msg = Some(format!(
-                        "Auto-compiled & enabled '{}' ({}.hmod) — ready in game!",
-                        compiled.title, compiled.id
-                    ));
                 } else if ext == "jar"
                     && let Ok(transpiled) = horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(&target, &request.home)
                 {
@@ -1184,11 +1160,6 @@ pub fn resolve(choice: Choice) {
             && let Some(profile_root) = c.target.parent().and_then(|p| p.parent())
             && let Some(fname) = c.target.file_name().and_then(|s| s.to_str())
         {
-            if false {
-                let native_dir = profile_root.join("horizon-native-mods");
-                let _ = std::fs::create_dir_all(&native_dir);
-                let _ = std::fs::copy(&c.target, native_dir.join(fname));
-            }
             let mod_id = fname
                 .strip_suffix(".hmod")
                 .or_else(|| fname.strip_suffix(".jar"))
@@ -1196,9 +1167,7 @@ pub fn resolve(choice: Choice) {
             let mut on = horizon_client::mod_list::ModList::load(profile_root);
             on.disabled.remove(mod_id);
             on.enabled.insert(mod_id.to_owned());
-            if false {
-                let _ = horizon_client::jar_transpiler::compile_hnmod_bundle_realtime(&c.target, profile_root);
-            } else if fname.ends_with(".jar")
+            if fname.ends_with(".jar")
                 && let Ok(transpiled) = horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(&c.target, profile_root)
             {
                 on.disabled.remove(&transpiled.id);

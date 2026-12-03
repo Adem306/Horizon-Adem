@@ -92,7 +92,7 @@ pub enum ControlStyle {
     /// Classic Bedrock look: every built-in control in the MCPE style.
     #[default]
     Mcpe,
-    /// GoyControl style (customizable static buttons, custom joystick, up to 3 events, no icons).
+    /// GoyControl style (customizable static buttons, custom joystick, up to 4 events, no icons).
     GoyControl,
 }
 impl ControlStyle {
@@ -724,17 +724,17 @@ impl Settings {
         for button in &mut s.custom_buttons {
             if button.key == "action:key.sneak" {
                 button.key = "key.keyboard.left.shift".into();
-                if button.second_key == "action:key.sneak"
-                    || button.second_key == "key.keyboard.left.shift"
-                {
-                    button.second_key.clear();
+                for extra in [&mut button.second_key, &mut button.third_key, &mut button.fourth_key] {
+                    if *extra == "action:key.sneak" || *extra == "key.keyboard.left.shift" {
+                        extra.clear();
+                    }
                 }
             } else if button.key == "action:key.sprint" {
                 button.key = "key.keyboard.left.control".into();
-                if button.second_key == "action:key.sprint"
-                    || button.second_key == "key.keyboard.left.control"
-                {
-                    button.second_key.clear();
+                for extra in [&mut button.second_key, &mut button.third_key, &mut button.fourth_key] {
+                    if *extra == "action:key.sprint" || *extra == "key.keyboard.left.control" {
+                        extra.clear();
+                    }
                 }
             }
         }
@@ -876,6 +876,15 @@ impl Settings {
                 // Enforce strict single-binding exclusivity in MCPE mode (Keyboard OR Mouse)
                 button.second_key.clear();
                 button.third_key.clear();
+                button.fourth_key.clear();
+            } else {
+                for extra in [&mut button.second_key, &mut button.third_key, &mut button.fourth_key] {
+                    if *extra == "key.keyboard.unknown"
+                        || (!extra.is_empty() && !super::CustomButton::valid_token(extra))
+                    {
+                        extra.clear();
+                    }
+                }
             }
             for p in &mut button.layouts {
                 p.sanitize();
@@ -1503,6 +1512,7 @@ impl Settings {
         let has_goy_features = parsed.custom_buttons.iter().any(|b| {
             !b.second_key.is_empty()
                 || !b.third_key.is_empty()
+                || !b.fourth_key.is_empty()
                 || b.layouts.iter().any(|p| p.use_goy_style)
         }) || parsed.button_visibility[Control::Jump as usize] == 2;
         if has_goy_features {
@@ -2446,5 +2456,29 @@ mod tests {
         assert_eq!(settings.mode, Mode::Crosshair);
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn event_slot_4_detected_on_import_and_cleared_in_mcpe_sanitize() {
+        let mut btn = super::super::CustomButton::new("key.keyboard.unknown".into(), 0);
+        btn.set_event_slot(3, "key.keyboard.f5".into());
+        // Out-of-range slot must not overwrite slot 4
+        btn.set_event_slot(4, "key.keyboard.a".into());
+        assert_eq!(btn.event_slot(3), "key.keyboard.f5");
+        assert_eq!(btn.event_slot(4), "");
+
+        // detect_control_style detects GoyControl when only fourth_key is set
+        let mut goy = Settings::default();
+        goy.custom_buttons = vec![btn.clone()];
+        let mut val = serde_json::to_value(&goy).unwrap();
+        val.as_object_mut().unwrap().remove("control_style");
+        assert_eq!(Settings::detect_control_style(&val, &goy), ControlStyle::GoyControl);
+
+        // MCPE sanitize clears all secondary slots including fourth_key
+        let mut mcpe = Settings::default();
+        mcpe.control_style = ControlStyle::Mcpe;
+        mcpe.custom_buttons = vec![btn];
+        mcpe.sanitize();
+        assert!(mcpe.custom_buttons[0].fourth_key.is_empty());
     }
 }
