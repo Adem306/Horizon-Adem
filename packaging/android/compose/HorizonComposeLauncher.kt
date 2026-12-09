@@ -102,15 +102,15 @@ private val ObsidianText = Color(0xFFF4F7FB)
 private val ObsidianMuted = Color(0xFFA9BACB)
 
 private val RendererPresets = listOf(
-    "Vulkan / compatibility",
+    "Vulkan / التوافق",
     "Vulkan",
-    "OpenGL ES (Experimental)",
+    "OpenGL ES (تجريبي)",
 )
 
 private val FpsPresets = listOf(
-    "Max Uncapped (260)",
-    "120 Hz Balanced",
-    "60 Hz Battery",
+    "الحد الأقصى بلا قيود (260)",
+    "120 هرتز متوازن",
+    "60 هرتز لتوفير البطارية",
 )
 
 /**
@@ -261,21 +261,21 @@ private val ObsidianMinecraftDarkScheme = darkColorScheme(
 )
 
 enum class HorizonDestination(val label: String) {
-    Play("Play"),
-    Mods("Mods"),
-    Packs("Resource Pack"),
-    Shaders("Shaders"),
-    Compiler("Compiler"),
-    Installed("Installed"),
-    Settings("Settings"),
-    Skins("Skins"),
+    Play("العب"),
+    Mods("المودات"),
+    Packs("حزم الموارد"),
+    Shaders("الشيدرز"),
+    Compiler("المُجمِّع"),
+    Installed("المثبّتة"),
+    Settings("الإعدادات"),
+    Skins("السكنات"),
 }
 
 enum class HorizonCompilerMode(val label: String) {
     JarMod("Java .jar -> Horizon"),
-    Modpack("Modpack (.mrpack)"),
-    DataPackUpgrade("26.3 Data Pack"),
-    NativeSoBuild("Native .so Build"),
+    Modpack("حزمة مودات (.mrpack)"),
+    DataPackUpgrade("حزمة بيانات 26.3"),
+    NativeSoBuild("بناء Native .so"),
 }
 
 @Composable
@@ -371,14 +371,14 @@ fun HorizonArchiveMigrationNoticeCard(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
-                    text = "ARCHIVING SOON • MOVING TO DIAMOND LAUNCHER",
+                    text = "أرشفة قريبًا • الانتقال إلى Diamond Launcher",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Horizon Android will soon be archived and replaced by Diamond Launcher.",
+                    text = "سيتم قريبًا أرشفة Horizon Android واستبداله بـ Diamond Launcher.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     maxLines = 2,
@@ -396,7 +396,7 @@ fun HorizonArchiveMigrationNoticeCard(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 Text(
-                    text = "Join Discord",
+                    text = "انضم إلى Discord",
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -482,7 +482,7 @@ fun HorizonComposeLauncherApp(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "$playerName • P$selectedProfile",
+                                text = "$playerName • ملف $selectedProfile",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -625,13 +625,13 @@ private fun HorizonPlayDashboard(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = "Ready to play",
+                            text = "جاهز للعب",
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Minecraft 26.3 • Profile $profileNumber • $rendererLabel",
+                            text = "Minecraft 26.3 • الملف $profileNumber • $rendererLabel",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -653,7 +653,7 @@ private fun HorizonPlayDashboard(
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                         ) {
-                            Text("Play Minecraft 26.3", style = MaterialTheme.typography.labelLarge)
+                            Text("العب Minecraft 26.3", style = MaterialTheme.typography.labelLarge)
                         }
                         FilledTonalButton(
                             onClick = onSelectProfile,
@@ -665,7 +665,7 @@ private fun HorizonPlayDashboard(
                                 bottomEnd = 6.dp,
                             ),
                         ) {
-                            Text("Profile $profileNumber ▾", style = MaterialTheme.typography.labelLarge)
+                            Text("الملف $profileNumber ▾", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -684,7 +684,7 @@ private fun HorizonPlayDashboard(
                         ),
                         label = {
                             Text(
-                                text = "Renderer: $rendererLabel",
+                                text = "المُصيِّر: $rendererLabel",
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -704,7 +704,7 @@ private fun HorizonPlayDashboard(
                         ),
                         label = {
                             Text(
-                                text = "FPS: $fpsLabel",
+                                text = "الإطارات: $fpsLabel",
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -722,7 +722,7 @@ private fun HorizonPlayDashboard(
                         ),
                         label = {
                             Text(
-                                text = "Controls: GoyControl",
+                                text = "التحكم: GoyControl",
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -755,22 +755,22 @@ private fun HorizonPlayDashboard(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "CHANGELOG — MINECRAFT 26.3 • HORIZON ANDROID v1.0.2",
+                            text = "سجل التغييرات — MINECRAFT 26.3 • HORIZON ANDROID v1.0.2",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "• Uncapped Max FPS (260 FPS) with Vulkan non-blocking swapchain & 120Hz+ display",
+                            text = "• أقصى إطارات بلا قيود (260) مع Vulkan وشاشات 120Hz+",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "• Native horizon-port-pack compiler (.jar -> .hmod) & Modrinth auto-port",
+                            text = "• مُجمِّع horizon-port-pack الأصلي (.jar -> .hmod) والنقل التلقائي من Modrinth",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "• Crisp Minecraft pixel typography, obsidian & emerald UI & GoyControl snap-grid",
+                            text = "• خطوط بكسل واضحة وواجهة Obsidian وEmerald وشبكة محاذاة GoyControl",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -781,7 +781,7 @@ private fun HorizonPlayDashboard(
                             modifier = Modifier.heightIn(min = 44.dp),
                             shape = PixelButtonShape,
                         ) {
-                            Text("Join Discord", style = MaterialTheme.typography.labelLarge)
+                            Text("انضم إلى Discord", style = MaterialTheme.typography.labelLarge)
                         }
                         FilledTonalButton(
                             onClick = onOpenGitHub,
@@ -808,7 +808,7 @@ private fun HorizonPlayDashboard(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Mod Loader & Compiler",
+                            text = "محمّل المودات والمُجمِّع",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -818,12 +818,12 @@ private fun HorizonPlayDashboard(
                             color = MaterialTheme.colorScheme.secondary,
                         )
                         Text(
-                            text = "• Active Profile Mods: $activeModsCount enabled",
+                            text = "• مودات الملف الحالي: $activeModsCount مفعّل",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "• 60 Built-in Horizon Mods & Shaders Ready",
+                            text = "• 60 مود وشيدر من Horizon جاهزة",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -834,14 +834,14 @@ private fun HorizonPlayDashboard(
                             modifier = Modifier.heightIn(min = 44.dp),
                             shape = PixelButtonShape,
                         ) {
-                            Text("Open Compiler", style = MaterialTheme.typography.labelLarge)
+                            Text("فتح المُجمِّع", style = MaterialTheme.typography.labelLarge)
                         }
                         FilledTonalButton(
                             onClick = onOpenMods,
                             modifier = Modifier.heightIn(min = 44.dp),
                             shape = PixelButtonShape,
                         ) {
-                            Text("Browse Mods", style = MaterialTheme.typography.labelLarge)
+                            Text("تصفح المودات", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -880,46 +880,46 @@ private fun HorizonSettingsOverview(
     onJoinDiscord: () -> Unit,
 ) {
     var settingsQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("All") }
-    val categories = listOf("All", "Graphics", "Controls", "Account")
+    var selectedCategory by remember { mutableStateOf("الكل") }
+    val categories = listOf("الكل", "الرسومات", "التحكم", "الحساب")
 
     val entries = listOf(
         SettingsEntry(
-            category = "Graphics",
-            title = "Rendering Pipeline",
-            subtitle = "Active backend: $rendererLabel • Vulkan / OpenGL ES",
-            actionLabel = "Cycle Renderer",
+            category = "الرسومات",
+            title = "مسار العرض",
+            subtitle = "المحرك الحالي: $rendererLabel • Vulkan / OpenGL ES",
+            actionLabel = "تبديل المُصيِّر",
             accent = true,
             onClick = onCycleRenderer,
         ),
         SettingsEntry(
-            category = "Graphics",
-            title = "FPS & Thermal Preset",
-            subtitle = "Active target: $fpsLabel • Uncapped swapchain & frame pacing",
-            actionLabel = "Cycle FPS",
+            category = "الرسومات",
+            title = "إعداد الإطارات والحرارة",
+            subtitle = "الهدف الحالي: $fpsLabel • إطارات بلا قيود وتنظيم سلس للعرض",
+            actionLabel = "تبديل الإطارات",
             accent = false,
             onClick = onCycleFps,
         ),
         SettingsEntry(
-            category = "Account",
-            title = "Accounts & Ely.by",
-            subtitle = "Signed in as $playerName • Profile $profileNumber (Microsoft / Ely.by / Offline)",
-            actionLabel = "Switch Profile",
+            category = "الحساب",
+            title = "الحسابات و Ely.by",
+            subtitle = "تم تسجيل الدخول باسم $playerName • الملف $profileNumber (Microsoft / Ely.by / بدون اتصال)",
+            actionLabel = "تبديل الملف",
             accent = false,
             onClick = onSelectProfile,
         ),
         SettingsEntry(
-            category = "Controls",
-            title = "Touch Controls & HUD Studio",
-            subtitle = "Edit MCPE / GoyControl layouts, snap-grid, and Event Slots #1–#4",
-            actionLabel = "Control Editor",
+            category = "التحكم",
+            title = "استوديو أزرار اللمس والواجهة",
+            subtitle = "تعديل تخطيطات MCPE / GoyControl وشبكة المحاذاة وخانات الأحداث #1–#4",
+            actionLabel = "محرر التحكم",
             accent = true,
             onClick = onOpenControlEditor,
         ),
     )
 
     val filtered = entries.filter { entry ->
-        val catOk = selectedCategory == "All" || entry.category == selectedCategory
+        val catOk = selectedCategory == "الكل" || entry.category == selectedCategory
         val q = settingsQuery.trim()
         val queryOk = q.isEmpty() ||
             entry.title.contains(q, ignoreCase = true) ||
@@ -935,7 +935,7 @@ private fun HorizonSettingsOverview(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Settings & Performance Presets",
+            text = "الإعدادات وإعدادات الأداء الجاهزة",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -958,7 +958,7 @@ private fun HorizonSettingsOverview(
                     textStyle = MaterialTheme.typography.bodyMedium,
                     placeholder = {
                         Text(
-                            text = "Filter settings (renderer, FPS, controls, profile)...",
+                            text = "تصفية الإعدادات (المُصيِّر، الإطارات، التحكم، الملف)...",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     },
@@ -1078,45 +1078,45 @@ private fun HorizonCatalogPanel(
     onOpenSettings: () -> Unit,
 ) {
     var searchQuery by remember(destination) { mutableStateOf("") }
-    var selectedFilter by remember(destination) { mutableStateOf("All") }
-    val filters = listOf("All", "Installed", "Recommended", "26.3 Ready")
+    var selectedFilter by remember(destination) { mutableStateOf("الكل") }
+    val filters = listOf("الكل", "المثبّتة", "موصى بها", "جاهز لـ 26.3")
 
     val catalogItems = remember(destination) {
         when (destination) {
             HorizonDestination.Mods -> listOf(
-                CatalogEntry("Sodium-Horizon Vulkan", "Chunk mesh & Vulkan instancing boost", "26.3 Ready", true, true),
-                CatalogEntry("Zoom & Spyglass Plus", "Smooth optical zoom with touch-gesture support", "Installed", true, true),
-                CatalogEntry("Minimap & Waypoints", "Obsidian HUD minimap with death markers", "Installed", true, false),
-                CatalogEntry("SmartF3 Overlay", "Compact mobile FPS, biome & chunk telemetry", "26.3 Ready", false, true),
+                CatalogEntry("Sodium-Horizon Vulkan", "تسريع شبكة الـ Chunk وتقنية Vulkan instancing", "جاهز لـ 26.3", true, true),
+                CatalogEntry("التقريب والمنظار Plus", "تكبير بصري سلس مع دعم اللمس", "المثبّتة", true, true),
+                CatalogEntry("الخريطة المصغرة ونقاط الطريق", "خريطة مصغرة Obsidian HUD مع علامات الموت", "المثبّتة", true, false),
+                CatalogEntry("واجهة SmartF3", "عرض مدمج للإطارات والبيوم والـ chunk على الجوال", "جاهز لـ 26.3", false, true),
             )
             HorizonDestination.Packs -> listOf(
-                CatalogEntry("Faithful 32x Mobile", "Crisp 32x textures tuned for high-DPI phones", "26.3 Ready", true, true),
-                CatalogEntry("Vanilla Tweaks Dark UI", "Obsidian inventory & hotbar refresh", "Installed", true, false),
-                CatalogEntry("Monocraft Pixel HUD", "Authentic Minecraft bitmap typography pack", "26.3 Ready", true, true),
+                CatalogEntry("Faithful 32x للجوال", "خامات 32x حادة مضبوطة للهواتف عالية الدقة", "جاهز لـ 26.3", true, true),
+                CatalogEntry("Vanilla Tweaks واجهة داكنة", "تحديث واجهة Obsidian للحقيبة وشريط العناصر", "المثبّتة", true, false),
+                CatalogEntry("Monocraft Pixel HUD", "حزمة خطوط ماينكرافت الأصلية", "جاهز لـ 26.3", true, true),
             )
             HorizonDestination.Shaders -> listOf(
-                CatalogEntry("Horizon PBR Lite", "Mobile Vulkan water reflections & soft clouds", "26.3 Ready", true, true),
-                CatalogEntry("Complementary Mobile", "Balanced lighting & atmospheric fog", "Recommended", false, true),
-                CatalogEntry("Fast Vanilla+ Shadows", "120Hz-friendly dynamic sun shadows", "Installed", true, false),
+                CatalogEntry("Horizon PBR Lite", "انعكاسات مياه Vulkan للجوال وسحب ناعمة", "جاهز لـ 26.3", true, true),
+                CatalogEntry("Complementary للجوال", "إضاءة متوازنة وضباب جوي", "موصى بها", false, true),
+                CatalogEntry("ظلال Vanilla+ السريعة", "ظلال شمس ديناميكية مناسبة لشاشات 120 هرتز", "المثبّتة", true, false),
             )
             HorizonDestination.Skins -> listOf(
-                CatalogEntry("Active Player Skin", "Synced from Microsoft / Ely.by / Offline wardrobe", "Installed", true, true),
-                CatalogEntry("Slim (Alex) 3px Arms", "Switch model arm geometry with live preview", "26.3 Ready", true, false),
-                CatalogEntry("Cape & Elytra Layer", "Toggle HD capes & custom Elytra textures", "Recommended", false, true),
+                CatalogEntry("سكن اللاعب الحالي", "متزامن من حسابات Microsoft / Ely.by / بدون اتصال", "المثبّتة", true, true),
+                CatalogEntry("ذراع نحيفة (أليكس) 3px", "تبديل شكل الذراع مع معاينة مباشرة", "جاهز لـ 26.3", true, false),
+                CatalogEntry("طبقة الكيب والإليترا", "تفعيل الكيب HD وخامات الإليترا المخصصة", "موصى بها", false, true),
             )
             else -> listOf(
-                CatalogEntry("Active Profile Bundle", "$activeModsCount enabled mods & packs ready to launch", "Installed", true, true),
-                CatalogEntry("horizon-port-pack Cache", "Compiled .hmod artifacts for Minecraft 26.3", "26.3 Ready", true, true),
-                CatalogEntry("Bundled Android Mods", "Zoom, Minimap, Recipes & SmartF3 statically linked", "Installed", true, false),
+                CatalogEntry("حزمة الملف الشخصي الحالي", "$activeModsCount مود وحزمة مفعّلة جاهزة للتشغيل", "المثبّتة", true, true),
+                CatalogEntry("ذاكرة horizon-port-pack المؤقتة", "ملفات .hmod المجمّعة لـ Minecraft 26.3", "جاهز لـ 26.3", true, true),
+                CatalogEntry("مودات أندرويد المضمّنة", "التقريب والخريطة المصغرة والوصفات وSmartF3 مدمجة", "المثبّتة", true, false),
             )
         }
     }
 
     val visibleItems = catalogItems.filter { item ->
         val filterOk = when (selectedFilter) {
-            "Installed" -> item.installed
-            "Recommended" -> item.recommended
-            "26.3 Ready" -> item.tag == "26.3 Ready"
+            "المثبّتة" -> item.installed
+            "موصى بها" -> item.recommended
+            "جاهز لـ 26.3" -> item.tag == "جاهز لـ 26.3"
             else -> true
         }
         val q = searchQuery.trim()
@@ -1153,7 +1153,7 @@ private fun HorizonCatalogPanel(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Active profile mods: $activeModsCount enabled • Monocraft Obsidian UI",
+                        text = "مودات الملف الحالي: $activeModsCount مفعّل • واجهة Monocraft Obsidian",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1164,14 +1164,14 @@ private fun HorizonCatalogPanel(
                         modifier = Modifier.heightIn(min = 44.dp),
                         shape = PixelButtonShape,
                     ) {
-                        Text("Open Compiler", style = MaterialTheme.typography.labelLarge)
+                        Text("فتح المُجمِّع", style = MaterialTheme.typography.labelLarge)
                     }
                     FilledTonalButton(
                         onClick = onOpenSettings,
                         modifier = Modifier.heightIn(min = 44.dp),
                         shape = PixelButtonShape,
                     ) {
-                        Text("Settings", style = MaterialTheme.typography.labelLarge)
+                        Text("الإعدادات", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -1184,7 +1184,7 @@ private fun HorizonCatalogPanel(
                 textStyle = MaterialTheme.typography.bodyMedium,
                 placeholder = {
                     Text(
-                        text = "Search ${destination.label.lowercase()}...",
+                        text = "بحث في ${destination.label.lowercase()}...",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 },
@@ -1259,7 +1259,7 @@ private fun HorizonCatalogPanel(
                             ),
                             label = {
                                 Text(
-                                    text = if (item.installed) "Enabled" else item.tag,
+                                    text = if (item.installed) "مفعّل" else item.tag,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (item.installed) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.secondary,
@@ -1291,7 +1291,7 @@ private fun HorizonCompilerWorkbench(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "horizon-port-pack & Native Compiler",
+                text = "horizon-port-pack والمُجمِّع الأصلي",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -1333,7 +1333,7 @@ private fun HorizonCompilerWorkbench(
                     textStyle = MaterialTheme.typography.bodyMedium,
                     placeholder = {
                         Text(
-                            text = "Enter Modrinth slug/URL or local .jar / .mrpack path...",
+                            text = "أدخل slug أو رابط Modrinth أو مسار ملف .jar / .mrpack محلي...",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     },
@@ -1344,8 +1344,8 @@ private fun HorizonCompilerWorkbench(
                     shape = PixelButtonShape,
                 ) {
                     Text(
-                        text = if (mode == HorizonCompilerMode.NativeSoBuild) "Build Native .so"
-                        else "Port & Compile",
+                        text = if (mode == HorizonCompilerMode.NativeSoBuild) "ابنِ Native .so"
+                        else "نقل وتجميع",
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
