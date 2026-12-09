@@ -1,0 +1,39 @@
+name: Apply Arabic patch
+run-name: Apply Arabic patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: android
+      - name: Move the patch files into place
+        run: |
+          set -euo pipefail
+          mv ar_ui_theme.rs crates/horizon-client/src/ui_theme.rs
+          mv ar_lib.rs crates/horizon-client/src/lib.rs
+          mv ar_arabic_text.rs crates/horizon-client/src/arabic_text.rs
+          mv ar_launcher_pages.rs crates/horizon-client/src/android/launcher_pages.rs
+          mv ar_catalog.rs crates/horizon-client/src/android/catalog.rs
+          mv ar_diagnostics.rs crates/horizon-client/src/android/diagnostics.rs
+          mv ar_Tajawal-Medium.ttf crates/horizon-theme/fonts/Tajawal-Medium.ttf
+          mv ar_OFL-Tajawal.txt crates/horizon-theme/fonts/OFL-Tajawal.txt
+      - name: Commit the result
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Arabic home screen: text shaping, Arabic font, translated strings"
+          git push origin HEAD:android
+      - name: Start the APK build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run android-dev.yml --ref android
