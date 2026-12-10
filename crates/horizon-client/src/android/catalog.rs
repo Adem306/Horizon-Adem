@@ -415,14 +415,14 @@ impl Page {
     ];
     pub fn name(self) -> &'static str {
         match self {
-            Page::Play => "Play",
-            Page::Mods => "Mods",
-            Page::Packs => "Resource Pack",
-            Page::Shaders => "Shaders",
-            Page::Compiler => "Compiler",
-            Page::Installed => "Installed",
-            Page::Settings => "Settings",
-            Page::Skins => "Skins",
+            Page::Play => "العب",
+            Page::Mods => "المودات",
+            Page::Packs => "حزم الموارد",
+            Page::Shaders => "الشيدرز",
+            Page::Compiler => "المُجمِّع",
+            Page::Installed => "المثبّتة",
+            Page::Settings => "الإعدادات",
+            Page::Skins => "السكنات",
         }
     }
     pub fn is_catalog(self) -> bool {

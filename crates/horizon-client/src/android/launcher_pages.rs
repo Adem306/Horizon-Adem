@@ -1332,7 +1332,7 @@ impl Launcher {
 
         let brand_w = (eq_btn_rect[0] - 66.0).max(70.0);
         ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "Horizon");
-        let version_line = format!("Android {}", crate::backend::VERSION);
+        let version_line = format!("أندرويد {}", crate::backend::VERSION);
         let fitted_version = ui.fit_text(Face::Regular, 11.0, &version_line, brand_w);
         ui.text(
             Face::Regular,
@@ -1503,7 +1503,7 @@ impl Launcher {
                 format!("Installing {}", self.catalog.downloading_title)
             };
             let sub_left = format!(
-                "Minecraft 26.3 • {} • Profile {}",
+                "Minecraft 26.3 • {} • الملف {}",
                 source_id.label(),
                 self.catalog.config.profile + 1
             );
@@ -1571,7 +1571,7 @@ impl Launcher {
                 let paused = self.install_paused.load(Ordering::Relaxed);
                 self.install_transfer.observe(done_mib, paused);
                 let sub_left = format!(
-                    "Minecraft 26.3 • Profile {}",
+                    "Minecraft 26.3 • الملف {}",
                     self.catalog.config.profile + 1
                 );
                 let sub_right = format!(
@@ -1667,7 +1667,7 @@ impl Launcher {
                     notice_y + 6.0,
                     text_w,
                     mc_diamond_accent(),
-                    "ARCHIVING SOON • MOVING TO DIAMOND LAUNCHER",
+                    "أرشفة قريبًا • الانتقال إلى Diamond Launcher",
                 );
                 ui.text_clipped(
                     Face::Regular,
@@ -1676,7 +1676,7 @@ impl Launcher {
                     notice_y + 23.0,
                     text_w,
                     my3_text(),
-                    "Horizon Android will soon be archived and replaced by Diamond Launcher.",
+                    "سيتم قريبًا أرشفة Horizon Android واستبداله بـ Diamond Launcher.",
                 );
                 ui.rounded(disc_r[0], disc_r[1], disc_r[2], disc_r[3], 6.0, my3_accent());
                 ui.stroke_rounded(
@@ -1693,7 +1693,7 @@ impl Launcher {
                     12.0,
                     disc_r,
                     my3_on_accent(),
-                    "Join Discord",
+                    "انضم إلى Discord",
                 );
                 self.targets.push((disc_r, Action::Discord));
 
@@ -1760,17 +1760,17 @@ impl Launcher {
                         14.0,
                         [split_x + 34.0, split_y + 3.0, split_total_w - 44.0, 24.0],
                         my3_text(),
-                        "Launching...",
+                        "جارٍ التشغيل...",
                     );
                 } else {
                     let play_label = if installed {
-                        "Play Minecraft 26.3"
+                        "العب Minecraft 26.3"
                     } else if self.error.is_some() {
-                        "Retry installation"
+                        "أعد محاولة التثبيت"
                     } else {
-                        "Download Minecraft 26.3"
+                        "حمّل Minecraft 26.3"
                     };
-                    let prof_label = format!("Profile {} v", self.catalog.config.profile + 1);
+                    let prof_label = format!("الملف {} v", self.catalog.config.profile + 1);
                     let (lead_r, trail_r) = ui.m3_split_button(
                         split_x,
                         split_y,
@@ -1794,11 +1794,11 @@ impl Launcher {
                     Face::SemiBold,
                     20.5,
                     if installed {
-                        "Ready to play"
+                        "جاهز للعب"
                     } else if compact {
-                        "Your Java worlds"
+                        "عوالم جافا الخاصة بك"
                     } else {
-                        "Your Java worlds, on Android"
+                        "عوالم جافا الخاصة بك، على أندرويد"
                     },
                     hero_text_max,
                 );
@@ -1814,7 +1814,7 @@ impl Launcher {
                     Face::Regular,
                     12.5,
                     &format!(
-                        "Minecraft 26.3 • Profile {} • {}",
+                        "Minecraft 26.3 • الملف {} • {}",
                         self.catalog.config.profile + 1,
                         self.catalog.config.renderer.label()
                     ),
@@ -1831,16 +1831,16 @@ impl Launcher {
 
                 // Interactive Active Configuration Chips (Renderer Mode, FPS Mode, Control System)
                 let chip_y = card_y + hero_h - 36.0;
-                let renderer_tag = format!("Renderer: {}", self.catalog.config.renderer.label());
+                let renderer_tag = format!("المُصيِّر: {}", self.catalog.config.renderer.label());
                 let fps_tag = if self.catalog.config.battery_perf_mode {
-                    "FPS: 60 Hz Battery".to_owned()
+                    "الإطارات: 60 هرتز لتوفير البطارية".to_owned()
                 } else if self.catalog.config.max_fps_mode {
-                    "FPS: Max Uncapped (260)".to_owned()
+                    "الإطارات: الحد الأقصى بلا قيود (260)".to_owned()
                 } else {
-                    "FPS: 120 Hz Balanced".to_owned()
+                    "الإطارات: 120 هرتز متوازن".to_owned()
                 };
                 let ctrl_tag = format!(
-                    "Controls: {} ({})",
+                    "التحكم: {} ({})",
                     touch_cfg.control_style.label(),
                     touch_cfg.preset_name
                 );
@@ -1891,16 +1891,16 @@ impl Launcher {
                 ui.stroke_rounded(content_x, bento_y, left_w, bento_h, 10.0, 2.0, my3_border());
                 let ver_header = if let Some(ref info) = self.catalog.update_info {
                     format!(
-                        "CHANGELOG — MINECRAFT 26.3 • HORIZON ANDROID v{} (DOWNLOADED)",
+                        "سجل التغييرات — MINECRAFT 26.3 • HORIZON ANDROID v{} (تم التنزيل)",
                         info.version
                     )
                 } else if installed {
                     format!(
-                        "CHANGELOG — MINECRAFT 26.3 • HORIZON ANDROID v{} (DOWNLOADED)",
+                        "سجل التغييرات — MINECRAFT 26.3 • HORIZON ANDROID v{} (تم التنزيل)",
                         crate::updater::CURRENT_VERSION
                     )
                 } else {
-                    "RELEASE HIGHLIGHTS — MINECRAFT 26.3 • HORIZON ANDROID".to_owned()
+                    "أبرز ما في الإصدار — MINECRAFT 26.3 • HORIZON ANDROID".to_owned()
                 };
                 let fit_vh = ui.fit_text(Face::SemiBold, 10.8, &ver_header, left_w - 28.0);
                 ui.text(
@@ -1930,15 +1930,15 @@ impl Launcher {
                         .collect()
                 } else if installed {
                     vec![
-                        "• Uncapped Max FPS (260 FPS) with Vulkan non-blocking swapchain & 120Hz+ display".into(),
-                        "• Native horizon-port-pack compiler (.jar -> .hmod) & Modrinth auto-port".into(),
-                        "• Crisp Minecraft pixel typography, obsidian & emerald UI & GoyControl snap-grid".into(),
+                        "• أقصى إطارات بلا قيود (260) مع Vulkan وشاشات 120Hz+".into(),
+                        "• مُجمِّع horizon-port-pack الأصلي (.jar -> .hmod) والنقل التلقائي من Modrinth".into(),
+                        "• خطوط ماينكرافت البكسل الواضحة وواجهة Obsidian وEmerald وشبكة محاذاة GoyControl".into(),
                     ]
                 } else {
                     vec![
-                        "• Downloads official Minecraft 26.3 assets directly from Mojang with 6-step verification".into(),
-                        "• Hardware Vulkan GPU batching, Vulkan compatibility & experimental OpenGL ES rendering".into(),
-                        "• Full MCPE & GoyControl touch studio with file manager import/export & Microsoft sign-in".into(),
+                        "• تنزيل ملفات Minecraft 26.3 الرسمية مباشرة من Mojang مع تحقق من 6 خطوات".into(),
+                        "• تجميع أوامر الرسم عبر Vulkan وتوافق Vulkan ودعم تجريبي لـ OpenGL ES".into(),
+                        "• استوديو لمس MCPE وGoyControl الكامل مع استيراد وتصدير الملفات وتسجيل دخول Microsoft".into(),
                     ]
                 };
                 let max_lines = ((bento_h - 64.0) / 18.0).floor().clamp(1.0, 3.0) as usize;
@@ -1984,14 +1984,14 @@ impl Launcher {
                     let rt_hdr = ui.fit_text(
                         Face::SemiBold,
                         12.5,
-                        "Horizon Mod Engine",
+                        "محرك مودات Horizon",
                         right_w - 54.0,
                     );
                     ui.text(Face::SemiBold, 12.5, rx + 48.0, bento_y + 10.0, my3_text(), &rt_hdr);
                     let rt_sub = ui.fit_text(
                         Face::Regular,
                         10.5,
-                        "Official Horizon Mods • In-Process Engine",
+                        "مودات Horizon الرسمية • محرك داخلي",
                         right_w - 54.0,
                     );
                     ui.text(Face::Regular, 10.5, rx + 48.0, bento_y + 25.0, my3_accent(), &rt_sub);
@@ -2016,14 +2016,14 @@ impl Launcher {
                     let stat1 = ui.fit_text(
                         Face::Medium,
                         11.2,
-                        &format!("• Active Profile Mods: {active_mods} enabled (.hmod)"),
+                        &format!("• مودات الملف الحالي: {active_mods} مفعّل (.hmod)"),
                         right_w - 28.0,
                     );
                     let stat2 = ui.fit_text(
                         Face::Medium,
                         11.2,
                         &format!(
-                            "• Shaders: {} active • 60 Built-in Mods Ready",
+                            "• الشيدرز: {} مفعّل • 60 مود مضمّن جاهز",
                             active_shaders
                         ),
                         right_w - 28.0,
@@ -2046,7 +2046,7 @@ impl Launcher {
                         &mut ui,
                         &mut self.targets,
                         [rx + 14.0, act_y, act_w, 34.0],
-                        "Installed Mods",
+                        "المودات المثبّتة",
                         Action::Page(Page::Installed),
                         true,
                     );
@@ -2054,7 +2054,7 @@ impl Launcher {
                         &mut ui,
                         &mut self.targets,
                         [rx + 20.0 + act_w, act_y, act_w, 34.0],
-                        "Browse Mods",
+                        "تصفح المودات",
                         Action::Page(Page::Mods),
                         false,
                     );
@@ -5479,7 +5479,7 @@ impl Launcher {
 
                 let theme_str = format!("{} ›", c.theme.preset.label());
                 let ui_scale_str = format!("{} v", c.ui_scale_label());
-                let profile_str = format!("Profile {} v", c.profile + 1);
+                let profile_str = format!("الملف {} v", c.profile + 1);
                 let input_str = format!("{} v", c.input_host.label());
                 let worker_str = if c.worker_limit == 0 {
                     "Auto (Big.LITTLE Safe) v".to_owned()

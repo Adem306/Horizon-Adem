@@ -290,8 +290,8 @@ pub fn summary(home: &Path) -> String {
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
     match previous {
-        Some(v) if v["clean_exit"] != true => format!("Previous session ended without a clean exit; last phase: {}. This may be a crash or an Android process kill. Export diagnostics before reporting.", v["phase"].as_str().unwrap_or("unknown")),
-        _ => "Export one diagnostic ZIP to send with your report. It includes local logs, Android exit history and retained performance recordings. Review before sharing.".into(),
+        Some(v) if v["clean_exit"] != true => format!("انتهت الجلسة السابقة بدون إغلاق سليم؛ آخر مرحلة: {}. قد يكون السبب انهيارًا أو إيقافًا للعملية من أندرويد. صدّر التشخيصات قبل الإبلاغ.", v["phase"].as_str().unwrap_or("unknown")),
+        _ => "صدّر ملف ZIP واحدًا للتشخيص وأرسله مع بلاغك. يحتوي على السجلات المحلية وسجل إغلاق أندرويد وتسجيلات الأداء المحفوظة. راجعه قبل المشاركة.".into(),
     }
 }
 /// Best-effort redaction, not a promise that arbitrary third-party text is public.

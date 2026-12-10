@@ -88,6 +88,8 @@ pub enum Face {
     SemiBold,
     /// Counts, timestamps and the boot screen's console lines.
     Mono,
+    /// Arabic text: the renderer switches to this face for any string that contains Arabic.
+    Arabic,
 }
 impl Face {
     #[allow(non_upper_case_globals)]
@@ -153,8 +155,11 @@ pub enum Icon {
     Skins,
 }
 
+/// Tajawal Medium (SIL OFL 1.1, `horizon-theme/fonts/OFL-Tajawal.txt`) for Arabic text.
+const ARABIC_FONT: &[u8] = include_bytes!("../../horizon-theme/fonts/Tajawal-Medium.ttf");
+
 struct Fonts {
-    faces: [FontRef<'static>; 4],
+    faces: [FontRef<'static>; 5],
 }
 impl Fonts {
     fn load() -> Self {
@@ -167,6 +172,7 @@ impl Fonts {
                 f(horizon_theme::fonts::PIXEL_SEMIBOLD),
                 f(horizon_theme::fonts::PIXEL_BOLD),
                 f(horizon_theme::fonts::PIXEL_MEDIUM),
+                f(ARABIC_FONT),
             ],
         }
     }
@@ -180,6 +186,9 @@ impl Fonts {
     fn scale(&self, f: Face, px: f32) -> PxScale {
         let font = self.face(f);
         let upem = font.units_per_em().unwrap_or(1000.0);
+        if f == Face::Arabic {
+            return PxScale::from((px * 1.0).max(8.0) * font.height_unscaled() / upem);
+        }
         let mut em_px = (px * 0.88).max(7.0);
         let nearest_grid = (em_px / 9.0).round() * 9.0;
         if nearest_grid >= 9.0 && (em_px - nearest_grid).abs() <= 1.5 {
@@ -874,9 +883,11 @@ impl Cache {
                 });
                 // Crisp pixel-font coverage shaping: suppress faint subpixel fringe
                 // while locking solid strokes to full opacity for razor-sharp readability.
-                for a in &mut alpha {
-                    let t = ((*a - 0.16) / 0.54).clamp(0.0, 1.0);
-                    *a = t * t * (3.0 - 2.0 * t);
+                if face != Face::Arabic {
+                    for a in &mut alpha {
+                        let t = ((*a - 0.16) / 0.54).clamp(0.0, 1.0);
+                        *a = t * t * (3.0 - 2.0 * t);
+                    }
                 }
                 Cached {
                     rect: self.upload(atlas, w, h, &alpha),
@@ -1173,11 +1184,41 @@ impl<'a> Ui<'a> {
         if text.is_empty() || width <= 0.0 {
             return String::new();
         }
+        let arabic = crate::arabic_text::has_arabic(text);
+        let face = if arabic { Face::Arabic } else { face };
         let px = self.snap_font_px(size);
         let max_px = width * self.density;
         with_cache(self.atlas, |cache| {
             let font = cache.fonts.face(face);
             let scaled = font.as_scaled(cache.fonts.scale(face, px));
+            if arabic {
+                // Measure the shaped, reordered line; trim the logical end of the text.
+                let width_of = |s: &str| -> f32 {
+                    let visual = crate::arabic_text::to_visual(s);
+                    let mut total = 0.0;
+                    let mut prev = None;
+                    for ch in visual.chars() {
+                        let id = font.glyph_id(ch);
+                        if let Some(p) = prev {
+                            total += scaled.kern(p, id);
+                        }
+                        total += scaled.h_advance(id);
+                        prev = Some(id);
+                    }
+                    total
+                };
+                if width_of(text) <= max_px {
+                    return text.to_owned();
+                }
+                let mut kept: Vec<char> = text.chars().collect();
+                while kept.pop().is_some() {
+                    let candidate = kept.iter().collect::<String>() + "...";
+                    if width_of(&candidate) <= max_px {
+                        return candidate;
+                    }
+                }
+                return String::new();
+            }
             let mut total = 0.0;
             let mut prev = None;
             for ch in text.chars() {
@@ -2367,6 +2408,13 @@ impl<'a> Ui<'a> {
     // ---- text ----
     /// The advance of `text` in dp.
     pub fn measure(&self, face: Face, size: f32, text: &str) -> f32 {
+        let face = if crate::arabic_text::has_arabic(text) {
+            Face::Arabic
+        } else {
+            face
+        };
+        let visual = crate::arabic_text::to_visual(text);
+        let text: &str = &visual;
         let px = self.snap_font_px(size);
         with_cache(self.atlas, |c| {
             let font = c.fonts.face(face);
@@ -2404,6 +2452,13 @@ impl<'a> Ui<'a> {
         } else {
             color
         };
+        let face = if crate::arabic_text::has_arabic(text) {
+            Face::Arabic
+        } else {
+            face
+        };
+        let visual = crate::arabic_text::to_visual(text);
+        let text: &str = &visual;
         let px = self.snap_font_px(size);
         let real = color >> 24 != 0;
         let (x0, y0) = (self.px_x(x), self.px_y(y));
