@@ -127,6 +127,9 @@ enum Dir {
 
 fn dir(c: char) -> Dir {
     match c {
+        // Invisible direction marks: let translators pin the direction of a neighbour.
+        '\u{200E}' => Dir::Ltr,
+        '\u{200F}' => Dir::Rtl,
         '\u{0600}'..='\u{06FF}' | '\u{FB50}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}' => Dir::Rtl,
         c if c.is_alphanumeric() => Dir::Ltr,
         _ => Dir::Neutral,
@@ -143,13 +146,60 @@ fn mirror(c: char) -> char {
         '}' => '{',
         '<' => '>',
         '>' => '<',
+        '«' => '»',
+        '»' => '«',
+        '‹' => '›',
+        '›' => '‹',
         other => other,
+    }
+}
+
+/// A bracket pair takes the direction of what it encloses: Latin-only content that
+/// follows Latin text keeps its brackets left-to-right, otherwise they follow the
+/// right-to-left paragraph (so `(.hmod)` and `(Default)` both read correctly).
+fn resolve_bracket_pairs(line: &[char], dirs: &mut [Dir]) {
+    let strong: Vec<Dir> = dirs.to_vec();
+    let mut stack: Vec<(char, usize)> = Vec::new();
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    for (i, c) in line.iter().enumerate() {
+        match c {
+            '(' | '[' | '{' => stack.push((*c, i)),
+            ')' | ']' | '}' => {
+                let open = match c {
+                    ')' => '(',
+                    ']' => '[',
+                    _ => '{',
+                };
+                if let Some(pos) = stack.iter().rposition(|(o, _)| *o == open) {
+                    pairs.push((stack[pos].1, i));
+                    stack.truncate(pos);
+                }
+            }
+            _ => {}
+        }
+    }
+    pairs.sort_unstable();
+    for (open, close) in pairs {
+        let inside = &strong[open + 1..close];
+        let resolved = if inside.contains(&Dir::Rtl) {
+            Some(Dir::Rtl)
+        } else if inside.contains(&Dir::Ltr) {
+            let before = strong[..open].iter().rev().copied().find(|d| *d != Dir::Neutral);
+            Some(if before == Some(Dir::Ltr) { Dir::Ltr } else { Dir::Rtl })
+        } else {
+            None
+        };
+        if let Some(d) = resolved {
+            dirs[open] = d;
+            dirs[close] = d;
+        }
     }
 }
 
 /// Reorder one shaped line from logical to left-to-right drawing order.
 fn reorder(line: &[char]) -> Vec<char> {
     let mut dirs: Vec<Dir> = line.iter().map(|c| dir(*c)).collect();
+    resolve_bracket_pairs(line, &mut dirs);
     // A neutral run between two left-to-right letters stays left-to-right;
     // every other neutral follows the right-to-left paragraph.
     let mut i = 0;
@@ -188,6 +238,7 @@ fn reorder(line: &[char]) -> Vec<char> {
             out.extend_from_slice(&line[start..end]);
         }
     }
+    out.retain(|c| !matches!(c, '\u{200E}' | '\u{200F}'));
     out
 }
 
@@ -249,6 +300,24 @@ mod tests {
     fn brackets_are_mirrored_in_reversed_runs() {
         let visual = to_visual("(ب)").into_owned();
         assert_eq!(visual, "(\u{0628})");
+    }
+
+    #[test]
+    fn latin_brackets_after_latin_stay_put() {
+        let visual = to_visual("التحكم: MCPE (Default) (Default)").into_owned();
+        assert!(visual.starts_with("MCPE (Default) (Default)"), "{visual}");
+    }
+
+    #[test]
+    fn direction_mark_keeps_a_leading_dot_in_place() {
+        let visual = to_visual("مفعّل (\u{200E}.hmod)").into_owned();
+        assert!(visual.starts_with("(.hmod)"), "{visual}");
+    }
+
+    #[test]
+    fn chevrons_are_mirrored_at_the_end_of_a_label() {
+        let visual = to_visual("إيقاف ›").into_owned();
+        assert!(visual.starts_with("\u{2039} "), "{visual}");
     }
 
     #[test]

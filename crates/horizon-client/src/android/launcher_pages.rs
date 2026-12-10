@@ -2016,7 +2016,7 @@ impl Launcher {
                     let stat1 = ui.fit_text(
                         Face::Medium,
                         11.2,
-                        &format!("• مودات الملف الحالي: {active_mods} مفعّل (.hmod)"),
+                        &format!("• مودات الملف الحالي: {active_mods} مفعّل (\u{200E}.hmod)"),
                         right_w - 28.0,
                     );
                     let stat2 = ui.fit_text(
@@ -5077,44 +5077,44 @@ impl Launcher {
                 content_x,
                 62.0 + slide_y,
                 my3_text(),
-                "Settings",
+                "الإعدادات",
             );
 
             let cards: [(Icon, &str, &str, Action); 6] = [
                 (
                     Icon::Monitor,
-                    "Video Settings",
-                    "Rendering, resolution and performance",
+                    "إعدادات الفيديو",
+                    "العرض والدقة والأداء",
                     Action::SettingsCat(SettingsCategory::Video),
                 ),
                 (
                     Icon::Gear,
-                    "Launcher Settings",
-                    "Theme customization, profiles, DPI scale & preferences",
+                    "إعدادات اللانشر",
+                    "تخصيص المظهر والملفات الشخصية ومقياس DPI والتفضيلات",
                     Action::SettingsCat(SettingsCategory::Launcher),
                 ),
                 (
                     Icon::Gamepad,
-                    "Controls",
-                    "HUD touch layout, buttons, sensitivity and profiles",
+                    "التحكم",
+                    "تخطيط أزرار اللمس والواجهة والحساسية والملفات",
                     Action::SettingsCat(SettingsCategory::Controls),
                 ),
                 (
                     Icon::Flask,
-                    "Experimental Performance",
-                    "Max FPS mode, zero-latency touch & fast chunk upload",
+                    "الأداء التجريبي",
+                    "وضع أقصى إطارات، ولمس بدون تأخير، ورفع سريع للـ chunk",
                     Action::SettingsCat(SettingsCategory::Experimental),
                 ),
                 (
                     Icon::Terminal,
-                    "Diagnostics",
-                    "Logs, device info and troubleshooting",
+                    "التشخيص",
+                    "السجلات ومعلومات الجهاز وحل المشاكل",
                     Action::SettingsCat(SettingsCategory::Diagnostics),
                 ),
                 (
                     Icon::MicrosoftGrid,
-                    "Accounts & Ely.by",
-                    "Microsoft, Ely.by & offline player profiles",
+                    "الحسابات و Ely.by",
+                    "حسابات Microsoft وEly.by واللاعب بدون اتصال",
                     Action::SettingsCat(SettingsCategory::Account),
                 ),
             ];
@@ -5197,7 +5197,7 @@ impl Launcher {
             ui,
             &mut self.targets,
             [content_x, header_y, 96.0, 38.0],
-            "← Back",
+            "‹ رجوع",
             Action::SettingsCat(back_cat),
             false,
         );
@@ -5231,7 +5231,7 @@ impl Launcher {
                 ui,
                 &mut self.targets,
                 [content_x, strip_y, pw, strip_h],
-                "Max FPS (260)",
+                "أقصى إطارات (260)",
                 Action::ToggleMaxFpsMode,
                 c_ref.max_fps_mode,
             );
@@ -5239,7 +5239,7 @@ impl Launcher {
                 ui,
                 &mut self.targets,
                 [content_x + pw + gap, strip_y, pw, strip_h],
-                "Super Perf",
+                "أداء فائق",
                 Action::ToggleSuperPerf,
                 c_ref.super_perf_mode,
             );
@@ -5247,12 +5247,12 @@ impl Launcher {
                 ui,
                 &mut self.targets,
                 [content_x + (pw + gap) * 2.0, strip_y, pw, strip_h],
-                "60 Hz Battery",
+                "60 هرتز للبطارية",
                 Action::ToggleBatteryPerf,
                 c_ref.battery_perf_mode,
             );
             if cat == SettingsCategory::Video {
-                let ren_lbl = format!("GPU: {}", c_ref.renderer.label());
+                let ren_lbl = format!("المعالج الرسومي: {}", c_ref.renderer.label());
                 button(
                     ui,
                     &mut self.targets,
@@ -5294,42 +5294,42 @@ impl Launcher {
                 let hz_str = format!("{} v", c.device.display_label());
                 let aspect_str = format!("{} v", c.screen.aspect.label());
                 let orient_str = format!("{} v", c.orientation.label());
-                let rd_str = format!("{} chunks", opts.render_distance);
+                let rd_str = format!("{} chunk", opts.render_distance);
                 let rd_frac = ((opts.render_distance - 2) as f32 / 30.0).clamp(0.0, 1.0);
-                let sd_str = format!("{} chunks", opts.simulation_distance);
+                let sd_str = format!("{} chunk", opts.simulation_distance);
                 let sd_frac = ((opts.simulation_distance - 5) as f32 / 27.0).clamp(0.0, 1.0);
                 let fov_str = format!("{:.0}°", opts.fov);
                 let fov_frac = ((opts.fov - 30.0) / 80.0).clamp(0.0, 1.0);
                 let preset_str = format!("{} ›", capitalize(&opts.graphics_preset));
                 let fps_str = if opts.max_fps >= 260 {
-                    "Unlimited ›".to_owned()
+                    "بلا حد ›".to_owned()
                 } else {
                     format!("{} FPS ›", opts.max_fps)
                 };
                 let clouds_str = match opts.clouds.as_str() {
-                    "false" => "Off ›",
-                    "fast" => "Fast ›",
-                    _ => "Fancy ›",
+                    "false" => "إيقاف ›",
+                    "fast" => "سريع ›",
+                    _ => "جميل ›",
                 };
                 let game_anim_off = c.disable_game_animations || touch_cfg.disable_game_animations;
 
                 let rows: [(&str, &str, SettingControl<'_>); 17] = [
                     (
-                        "DISPLAY, RESOLUTION & RENDERER PIPELINE",
-                        "Hardware GPU backend, 3D resolution scale, refresh rate & display geometry",
+                        "العرض والدقة ومسار المُصيِّر",
+                        "محرك المعالج الرسومي، ومقياس دقة 3D، ومعدل التحديث، وأبعاد الشاشة",
                         SettingControl::SectionHeader(c.renderer.label(), Icon::Monitor),
                     ),
                     (
-                        "Rendering backend (Vulkan / GLES)",
-                        "Hardware GPU driver pipeline used when launching Minecraft",
+                        "محرك العرض (Vulkan / GLES)",
+                        "مسار تعريف المعالج الرسومي المستخدم عند تشغيل Minecraft",
                         SettingControl::Button(&renderer_str, Action::Renderer, true),
                     ),
                     (
-                        "Client resolution scale",
-                        "3D framebuffer resolution percentage (also adjustable live in-game via Floating Menu)",
+                        "مقياس دقة العميل",
+                        "نسبة دقة العرض ثلاثي الأبعاد (تُعدَّل أيضًا أثناء اللعب من القائمة العائمة)",
                         if self.catalog.editing == Some("render_scale") {
                             SettingControl::TextField {
-                                label: "SCALE %",
+                                label: "المقياس %",
                                 value: &self.catalog.render_scale_text,
                                 hint: "25 - 100%",
                                 active: true,
@@ -5345,38 +5345,38 @@ impl Launcher {
                         },
                     ),
                     (
-                        "Display refresh rate",
-                        "Preferred Android screen refresh rate (60Hz / 90Hz / 120Hz)",
+                        "معدل تحديث الشاشة",
+                        "معدل تحديث شاشة أندرويد المفضل (60Hz / 90Hz / 120Hz)",
                         SettingControl::Button(&hz_str, Action::DisplayHz, false),
                     ),
                     (
-                        "Display aspect ratio",
-                        "Native fullscreen, 16:9 widescreen, 4:3 classic or square",
+                        "نسبة أبعاد الشاشة",
+                        "ملء الشاشة الأصلي، أو 16:9 عريض، أو 4:3 كلاسيكي، أو مربع",
                         SettingControl::Button(&aspect_str, Action::Aspect, false),
                     ),
                     (
-                        "Screen orientation",
-                        "Sensor landscape, locked landscape or portrait layout",
+                        "اتجاه الشاشة",
+                        "أفقي حسب المستشعر، أو أفقي مثبّت، أو عمودي",
                         SettingControl::Button(&orient_str, Action::Orientation, false),
                     ),
                     (
-                        "Immersive fullscreen",
-                        "Hide Android system navigation bars during launcher and gameplay",
+                        "ملء الشاشة الكامل",
+                        "إخفاء أشرطة تنقل أندرويد أثناء اللانشر واللعب",
                         SettingControl::Toggle(c.screen.immersive, Action::Immersive),
                     ),
                     (
-                        "Avoid camera cutout / notch",
-                        "Inset HUD away from punch-hole cameras and curved display edges",
+                        "تجنب فتحة الكاميرا / النتوء",
+                        "إبعاد الواجهة عن فتحات الكاميرا وحواف الشاشة المنحنية",
                         SettingControl::Toggle(c.screen.avoid_cutout, Action::Cutout),
                     ),
                     (
-                        "IN-GAME GRAPHICS, DISTANCES & MOTION",
-                        "Chunk visibility, simulation radius, FOV, framerate & animation controls",
-                        SettingControl::SectionHeader("Minecraft Video", Icon::Shaders),
+                        "الرسومات والمسافات والحركة داخل اللعبة",
+                        "رؤية الـ chunk ونطاق المحاكاة وزاوية الرؤية والإطارات والحركة",
+                        SettingControl::SectionHeader("فيديو Minecraft", Icon::Shaders),
                     ),
                     (
-                        "Render Distance",
-                        "Visible chunk radius (6–8 chunks recommended on Mali-G52 with shaders)",
+                        "مسافة العرض",
+                        "نطاق الـ chunk المرئي (يُنصح بـ 6–8 على Mali-G52 مع الشيدرز)",
                         SettingControl::Slider {
                             value_label: &rd_str,
                             fraction: rd_frac,
@@ -5385,8 +5385,8 @@ impl Launcher {
                         },
                     ),
                     (
-                        "Simulation Distance",
-                        "Active entity and block-tick radius around the player",
+                        "مسافة المحاكاة",
+                        "نطاق تحديث الكائنات والمكعبات حول اللاعب",
                         SettingControl::Slider {
                             value_label: &sd_str,
                             fraction: sd_frac,
@@ -5395,8 +5395,8 @@ impl Launcher {
                         },
                     ),
                     (
-                        "Field of View (FOV)",
-                        "Horizontal camera view angle in degrees",
+                        "زاوية الرؤية (FOV)",
+                        "زاوية رؤية الكاميرا الأفقية بالدرجات",
                         SettingControl::Slider {
                             value_label: &fov_str,
                             fraction: fov_frac,
@@ -5405,28 +5405,28 @@ impl Launcher {
                         },
                     ),
                     (
-                        "Graphics Quality Preset",
-                        "Cycle between Fast, Fancy and Fabulous rendering modes",
+                        "إعداد جودة الرسومات",
+                        "التبديل بين أوضاع العرض Fast وFancy وFabulous",
                         SettingControl::Button(&preset_str, Action::CycleGraphicsPreset, false),
                     ),
                     (
-                        "Max Framerate Ceiling",
-                        "Cap gameplay FPS to save power or unlock for high-refresh displays",
+                        "الحد الأقصى للإطارات",
+                        "تحديد إطارات اللعب لتوفير الطاقة أو فتحها لشاشات التحديث العالي",
                         SettingControl::Button(&fps_str, Action::CycleMaxFps, false),
                     ),
                     (
-                        "Vertical Sync & Cloud Rendering",
-                        "Tap switch to toggle VSync, or cycle Clouds in in-game video options",
+                        "المزامنة العمودية وعرض السحب",
+                        "اضغط للتبديل بين VSync وخيارات السحب في إعدادات الفيديو",
                         SettingControl::Toggle(opts.vsync, Action::ToggleVsync),
                     ),
                     (
-                        "Menu Background Blur",
-                        "Cached zero-lag backdrop blur when opening inventory or pause menus",
+                        "تمويه خلفية القوائم",
+                        "تمويه مخزّن بدون تأخير عند فتح الحقيبة أو قائمة الإيقاف",
                         SettingControl::Toggle(opts.menu_blur > 0, Action::ToggleMenuBlur),
                     ),
                     (
-                        "Disable In-Game Animations",
-                        "Turn off animated block textures, chunk fade, hand bobbing & UI transitions completely",
+                        "تعطيل حركات اللعبة",
+                        "إيقاف خامات المكعبات المتحركة وتلاشي الـ chunk وهز اليد وانتقالات الواجهة بالكامل",
                         SettingControl::Toggle(game_anim_off, Action::ToggleGameAnimations),
                     ),
                 ];
@@ -5482,17 +5482,17 @@ impl Launcher {
                 let profile_str = format!("الملف {} v", c.profile + 1);
                 let input_str = format!("{} v", c.input_host.label());
                 let worker_str = if c.worker_limit == 0 {
-                    "Auto (Big.LITTLE Safe) v".to_owned()
+                    "تلقائي (آمن لـ Big.LITTLE) v".to_owned()
                 } else {
-                    format!("{} threads v", c.worker_limit)
+                    format!("{} خيط v", c.worker_limit)
                 };
                 let cache_str = if c.cache_budget_mib == 0 {
-                    "Default (80 MiB) v".to_owned()
+                    "الافتراضي (80 MiB) v".to_owned()
                 } else {
                     format!("{} MiB v", c.cache_budget_mib)
                 };
                 let server_str = if c.server.is_empty() {
-                    "Singleplayer / Tap to set".to_owned()
+                    "لعب فردي / اضغط للتحديد".to_owned()
                 } else {
                     c.server.clone()
                 };
@@ -5500,13 +5500,13 @@ impl Launcher {
 
                 let rows: [(&str, &str, SettingControl<'_>); 12] = [
                     (
-                        "APPEARANCE, DPI SCALING & MOTION",
-                        "Material 3 Expressive theme studio, adaptive phone DPI scaling & animation toggles",
+                        "المظهر ومقياس DPI والحركة",
+                        "استوديو مظهر Material 3، ومقياس DPI تلقائي للهاتف، وخيارات الحركة",
                         SettingControl::SectionHeader(c.theme.preset.label(), Icon::Settings),
                     ),
                     (
-                        "Theme",
-                        "Preset themes, custom solid/accent colors, multi-stop gradients & light/dark mode",
+                        "المظهر",
+                        "مظاهر جاهزة وألوان مخصصة وتدرجات متعددة والوضع الفاتح/الداكن",
                         SettingControl::Button(
                             &theme_str,
                             Action::SettingsCat(SettingsCategory::Theme),
@@ -5514,53 +5514,53 @@ impl Launcher {
                         ),
                     ),
                     (
-                        "Launcher UI scale (Phone DPI)",
-                        "Adapts launcher cards, text and buttons to your screen DPI",
+                        "مقياس واجهة اللانشر (DPI الهاتف)",
+                        "يضبط البطاقات والنصوص والأزرار حسب دقة شاشتك",
                         SettingControl::Button(&ui_scale_str, Action::UiScale, false),
                     ),
                     (
-                        "Disable Launcher Animations",
-                        "Turn off page transitions, nav rail slides, shimmer & modal animations in launcher",
+                        "تعطيل حركات اللانشر",
+                        "إيقاف انتقالات الصفحات وحركة القائمة الجانبية واللمعان والنوافذ في اللانشر",
                         SettingControl::Toggle(
                             c.disable_launcher_animations,
                             Action::ToggleLauncherAnimations,
                         ),
                     ),
                     (
-                        "Disable In-Game Animations",
-                        "Turn off animated block textures, chunk fade, view bobbing & HUD animations in-game",
+                        "تعطيل حركات اللعبة",
+                        "إيقاف خامات المكعبات المتحركة وتلاشي الـ chunk وهز الكاميرا وحركات الواجهة داخل اللعبة",
                         SettingControl::Toggle(game_anim_off, Action::ToggleGameAnimations),
                     ),
                     (
-                        "PROFILES, WORKER THREADS & STORAGE",
-                        "Isolated game profiles, CPU worker threads, RAM cache & direct server launch",
+                        "الملفات وخيوط المعالجة والتخزين",
+                        "ملفات لعب معزولة وخيوط معالج وذاكرة مؤقتة وتشغيل مباشر للسيرفر",
                         SettingControl::SectionHeader(&profile_str, Icon::Folder),
                     ),
                     (
-                        "Active game profile",
-                        "Each profile isolates its own worlds, mods and options",
+                        "ملف اللعب الحالي",
+                        "كل ملف يعزل عوالمه ومودّاته وخياراته",
                         SettingControl::Button(&profile_str, Action::Profile, false),
                     ),
                     (
-                        "Input host mode",
-                        "Switch between touchscreen HUD and physical mouse/keyboard",
+                        "وضع الإدخال",
+                        "التبديل بين واجهة اللمس والماوس/لوحة المفاتيح",
                         SettingControl::Button(&input_str, Action::InputHost, false),
                     ),
                     (
-                        "Chunk worker thread ceiling",
-                        "Background worldgen and chunk meshing worker limit",
+                        "الحد الأقصى لخيوط الـ chunk",
+                        "حد خيوط توليد العالم وبناء الـ chunk في الخلفية",
                         SettingControl::Button(&worker_str, Action::WorkerLimit, false),
                     ),
                     (
-                        "Reusable RAM cache budget",
-                        "Pooled audio & mesh buffer cache ceiling",
+                        "ميزانية الذاكرة المؤقتة القابلة لإعادة الاستخدام",
+                        "الحد الأقصى لذاكرة الصوت والشبكات المؤقتة",
                         SettingControl::Button(&cache_str, Action::CacheBudget, false),
                     ),
                     (
-                        "Quick-join server address",
-                        "Optional server IP:port to connect immediately on Play",
+                        "عنوان الانضمام السريع للسيرفر",
+                        "عنوان IP:port اختياري للاتصال فور اللعب",
                         SettingControl::TextField {
-                            label: "SERVER IP",
+                            label: "عنوان السيرفر",
                             value: &c.server,
                             hint: &server_str,
                             active: self.catalog.editing == Some("server"),
@@ -5568,9 +5568,9 @@ impl Launcher {
                         },
                     ),
                     (
-                        "Open game & world folders",
-                        "Manage saves, resource packs and mods in Android Files",
-                        SettingControl::Button("Open Files", Action::GameFiles, false),
+                        "فتح مجلدات اللعبة والعوالم",
+                        "إدارة الحفظ وحزم الموارد والمودات من ملفات أندرويد",
+                        SettingControl::Button("فتح الملفات", Action::GameFiles, false),
                     ),
                 ];
 
@@ -5681,12 +5681,12 @@ impl Launcher {
                         11.0,
                         [inner_x + 12.0, inner_y + 12.0, 48.0, 22.0],
                         resolved.accent,
-                        "LIVE",
+                        "مباشر",
                     );
                     let p_title = format!(
                         "{} • {} • {}",
                         theme_cfg.preset.label(),
-                        if resolved.is_light { "Light" } else { "Dark" },
+                        if resolved.is_light { "فاتح" } else { "داكن" },
                         theme_cfg.background_mode.label()
                     );
                     let fit_pt =
@@ -5700,7 +5700,7 @@ impl Launcher {
                         &fit_pt,
                     );
                     let p_sub = format!(
-                        "Accent {}  •  Background {}",
+                        "اللون {}  •  الخلفية {}",
                         theme_cfg.custom_accent_hex,
                         if resolved.is_gradient {
                             format!(
@@ -5728,7 +5728,7 @@ impl Launcher {
                         ui,
                         &mut self.targets,
                         reset_r,
-                        "Reset Default",
+                        "إعادة الافتراضي",
                         Action::ResetTheme,
                         false,
                     );
@@ -5741,8 +5741,8 @@ impl Launcher {
                     let half = (content_w - 10.0) * 0.5;
                     let quarter = (half - 6.0) * 0.5;
                     for (i, (lbl, mode, active)) in [
-                        ("Dark", ThemeAppearance::Dark, !resolved.is_light),
-                        ("Light", ThemeAppearance::Light, resolved.is_light),
+                        ("داكن", ThemeAppearance::Dark, !resolved.is_light),
+                        ("فاتح", ThemeAppearance::Light, resolved.is_light),
                     ]
                     .into_iter()
                     .enumerate()
@@ -5765,27 +5765,27 @@ impl Launcher {
                     let fifth = (content_w - 24.0) / 5.0;
                     for (i, (lbl, bmode, active)) in [
                         (
-                            "Solid BG",
+                            "خلفية صلبة",
                             BackgroundMode::Solid,
                             theme_cfg.background_mode == BackgroundMode::Solid,
                         ),
                         (
-                            "Gradient BG",
+                            "خلفية متدرجة",
                             BackgroundMode::Gradient,
                             theme_cfg.background_mode == BackgroundMode::Gradient,
                         ),
                         (
-                            "Horizon BG",
+                            "خلفية Horizon",
                             BackgroundMode::Horizon,
                             theme_cfg.background_mode == BackgroundMode::Horizon,
                         ),
                         (
-                            "Nightly BG",
+                            "خلفية Nightly",
                             BackgroundMode::Nightly,
                             theme_cfg.background_mode == BackgroundMode::Nightly,
                         ),
                         (
-                            "Custom GIF",
+                            "GIF مخصص",
                             BackgroundMode::Custom,
                             theme_cfg.background_mode == BackgroundMode::Custom,
                         ),
@@ -5815,7 +5815,7 @@ impl Launcher {
                     content_x,
                     cy,
                     my3_accent(),
-                    "PRESET THEMES",
+                    "مظاهر جاهزة",
                 );
                 cy += 22.0;
                 let p_cols = if compact { 2 } else { 4 };
@@ -5910,7 +5910,7 @@ impl Launcher {
                     content_x,
                     cy,
                     my3_accent(),
-                    "CUSTOM ACCENT COLOR",
+                    "لون التمييز المخصص",
                 );
                 cy += 22.0;
                 if cy + 52.0 >= list_top && cy <= list_bottom {
@@ -5948,7 +5948,7 @@ impl Launcher {
                         cy + 5.0,
                         114.0,
                         40.0,
-                        "ACCENT HEX",
+                        "HEX للون التمييز",
                         &theme_cfg.custom_accent_hex,
                         "#9A7BFF",
                         self.catalog.editing == Some("theme_accent"),
@@ -5968,7 +5968,7 @@ impl Launcher {
                     content_x,
                     cy,
                     my3_accent(),
-                    "CUSTOM SOLID BACKGROUND & SURFACE COLORS",
+                    "ألوان الخلفية والأسطح المخصصة",
                 );
                 cy += 22.0;
                 if cy + 52.0 >= list_top && cy <= list_bottom {
@@ -6008,7 +6008,7 @@ impl Launcher {
                         cy + 5.0,
                         108.0,
                         40.0,
-                        "BG HEX",
+                        "HEX الخلفية",
                         &theme_cfg.custom_bg_hex,
                         "#13111C",
                         self.catalog.editing == Some("theme_bg"),
@@ -6024,7 +6024,7 @@ impl Launcher {
                         cy + 5.0,
                         108.0,
                         40.0,
-                        "CARD HEX",
+                        "HEX البطاقة",
                         &theme_cfg.custom_surface_hex,
                         "#1D192B",
                         self.catalog.editing == Some("theme_surface"),
@@ -6044,7 +6044,7 @@ impl Launcher {
                     content_x,
                     cy,
                     my3_accent(),
-                    "CUSTOM GRADIENT DIRECTION & COLOR STOPS",
+                    "اتجاه التدرج ونقاط الألوان المخصصة",
                 );
                 cy += 22.0;
                 if cy + 44.0 >= list_top && cy <= list_bottom {
@@ -6071,21 +6071,21 @@ impl Launcher {
                     let stop_w = ((content_w - 36.0) / 3.0).max(80.0);
                     for (i, (lbl, hex_val, field_name)) in [
                         (
-                            "Stop 1",
+                            "النقطة 1",
                             theme_cfg.gradient_start_hex.as_str(),
                             "theme_grad_start",
                         ),
                         (
                             if theme_cfg.use_three_stops {
-                                "Mid Stop"
+                                "النقطة الوسطى"
                             } else {
-                                "Mid (Off)"
+                                "الوسطى (متوقفة)"
                             },
                             theme_cfg.gradient_mid_hex.as_str(),
                             "theme_grad_mid",
                         ),
                         (
-                            "End Stop",
+                            "النقطة الأخيرة",
                             theme_cfg.gradient_end_hex.as_str(),
                             "theme_grad_end",
                         ),
@@ -6119,9 +6119,9 @@ impl Launcher {
                         &mut self.targets,
                         three_r,
                         if theme_cfg.use_three_stops {
-                            "3-Stop Gradient: Enabled"
+                            "تدرج 3 نقاط: مفعّل"
                         } else {
-                            "2-Stop Gradient (Tap for 3)"
+                            "تدرج نقطتين (اضغط لـ 3)"
                         },
                         Action::ToggleGradientThreeStops,
                         theme_cfg.use_three_stops,
@@ -6130,7 +6130,7 @@ impl Launcher {
                         .push((three_r, Action::ToggleGradientThreeStops));
 
                     let mid_lbl = format!(
-                        "Mid Stop Position: {:.0}%",
+                        "موضع النقطة الوسطى: {:.0}%",
                         theme_cfg.gradient_mid_pos * 100.0
                     );
                     let mid_r = [content_x + half + 8.0, cy, half, 38.0];
@@ -6162,7 +6162,7 @@ impl Launcher {
                 let sys_name = style.label();
                 let sys_presets = horizon_client::touch::Settings::list_presets(&game_home, style);
                 let preset_label = format!(
-                    "{} ({} presets) v",
+                    "{} ({} إعدادات جاهزة) v",
                     touch_cfg.preset_name,
                     sys_presets.len()
                 );
@@ -6172,51 +6172,51 @@ impl Launcher {
                     style.storage_subdir(),
                     touch_cfg.preset_id,
                     if touch_cfg.is_default_preset() {
-                        " (Protected Default)"
+                        " (افتراضي محمي)"
                     } else {
                         ""
                     }
                 );
-                let editor_title = format!("{} Control Editor", sys_name);
+                let editor_title = format!("محرر تحكم {}", sys_name);
                 let editor_sub = match style {
                     horizon_client::touch::ControlStyle::Mcpe => {
-                        "Customize MCPE controls with exact Minecraft sprites, size, opacity & alignment"
+                        "تخصيص أزرار MCPE بنفس أيقونات Minecraft الأصلية والحجم والشفافية والمحاذاة"
                     }
                     horizon_client::touch::ControlStyle::GoyControl => {
-                        "Customize GoyControl buttons, custom keys, toggle, swipe & pass-through"
+                        "تخصيص أزرار GoyControl والمفاتيح المخصصة والتبديل والسحب والتمرير"
                     }
                 };
-                let preset_row_title = format!("{} Preset Selector", sys_name);
-                let copy_title = format!("Copy {} Preset ('{}')", sys_name, touch_cfg.preset_name);
+                let preset_row_title = format!("اختيار إعداد {}", sys_name);
+                let copy_title = format!("نسخ إعداد {} ('{}')", sys_name, touch_cfg.preset_name);
                 let copy_btn_label = if self.catalog.editing == Some("profile_name")
                     && self.catalog.config.preset_edit_mode == "copy"
                 {
-                    "Typing Name..."
+                    "جارٍ كتابة الاسم..."
                 } else if self.catalog.editing == Some("profile_desc")
                     && self.catalog.config.preset_edit_mode == "copy"
                 {
-                    "Typing Desc..."
+                    "جارٍ كتابة الوصف..."
                 } else {
-                    "Copy Preset"
+                    "نسخ الإعداد"
                 };
-                let edit_meta_title = format!("Edit {} Preset Name & Description", sys_name);
+                let edit_meta_title = format!("تعديل اسم ووصف إعداد {}", sys_name);
                 let edit_meta_sub = if touch_cfg.is_default_preset() {
-                    "Default layout is protected and cannot be renamed or overwritten; use Copy Preset"
+                    "التخطيط الافتراضي محمي ولا يمكن إعادة تسميته أو استبداله؛ استخدم نسخ الإعداد"
                 } else {
-                    "Pencil / Edit: rename or update description of the selected user preset"
+                    "القلم / تعديل: تغيير اسم أو وصف الإعداد المحدد"
                 };
                 let edit_meta_btn = if touch_cfg.is_default_preset() {
-                    "Protected"
+                    "محمي"
                 } else if self.catalog.editing == Some("profile_name")
                     && self.catalog.config.preset_edit_mode == "edit"
                 {
-                    "Typing Name..."
+                    "جارٍ كتابة الاسم..."
                 } else if self.catalog.editing == Some("profile_desc")
                     && self.catalog.config.preset_edit_mode == "edit"
                 {
-                    "Typing Desc..."
+                    "جارٍ كتابة الوصف..."
                 } else {
-                    "Edit (Pencil)"
+                    "تعديل (القلم)"
                 };
 
                 let mouse_sens = format!("{:.0}%", opts.sensitivity * 200.0);
@@ -6237,15 +6237,15 @@ impl Launcher {
 
                 let rows: [(&str, &str, SettingControl<'_>); 26] = [
                     (
-                        "LAYOUT STUDIO, IMPORT & EXPORT PRESETS",
-                        "Material 3 HUD editor, automatic MCPE/GoyControl file importer & location picker export",
+                        "استوديو التخطيط واستيراد الإعدادات وتصديرها",
+                        "محرر واجهة Material 3 واستيراد تلقائي لملفات MCPE/GoyControl وتصدير بمكان تختاره",
                         SettingControl::SectionHeader(sys_name, Icon::MenuEquals),
                     ),
                     (
                         &editor_title,
                         editor_sub,
                         SettingControl::Button(
-                            "Customize Controls",
+                            "تخصيص التحكم",
                             Action::OpenControlEditor,
                             true,
                         ),
@@ -6256,23 +6256,23 @@ impl Launcher {
                         SettingControl::Button(&preset_label, Action::ControlProfileChooser, false),
                     ),
                     (
-                        "Import Controls from File Manager",
-                        "Pick a control .json file; auto-detects MCPE or GoyControl and saves to its folder",
-                        SettingControl::Button("Import Controls", Action::ImportControlProfile, true),
+                        "استيراد التحكم من مدير الملفات",
+                        "اختر ملف تحكم .json؛ يكتشف MCPE أو GoyControl تلقائيًا ويحفظه في مجلده",
+                        SettingControl::Button("استيراد التحكم", Action::ImportControlProfile, true),
                     ),
                     (
-                        "Export Active Control Preset",
-                        "Open system File Manager to choose where to save your exported control .json",
-                        SettingControl::Button("Export Controls", Action::ExportControlProfile, false),
+                        "تصدير إعداد التحكم الحالي",
+                        "فتح مدير ملفات النظام لاختيار مكان حفظ ملف التحكم .json المُصدَّر",
+                        SettingControl::Button("تصدير التحكم", Action::ExportControlProfile, false),
                     ),
                     (
                         &copy_title,
-                        "Duplicate selected layout into a new independent preset (asks to replace if same name)",
+                        "نسخ التخطيط المحدد إلى إعداد مستقل جديد (يسأل عن الاستبدال إن تشابه الاسم)",
                         if self.catalog.editing == Some("profile_name") {
                             SettingControl::TextField {
-                                label: "PRESET NAME",
+                                label: "اسم الإعداد",
                                 value: &self.catalog.config.custom_profile_name,
-                                hint: "Enter preset name",
+                                hint: "أدخل اسم الإعداد",
                                 active: true,
                                 action: Action::Field("profile_name"),
                             }
@@ -6285,9 +6285,9 @@ impl Launcher {
                         edit_meta_sub,
                         if self.catalog.editing == Some("profile_desc") {
                             SettingControl::TextField {
-                                label: "DESCRIPTION",
+                                label: "الوصف",
                                 value: &self.catalog.config.custom_profile_desc,
-                                hint: "Enter preset description",
+                                hint: "أدخل وصف الإعداد",
                                 active: true,
                                 action: Action::Field("profile_desc"),
                             }
@@ -6300,13 +6300,13 @@ impl Launcher {
                         },
                     ),
                     (
-                        "CAMERA LOOK & AIMING SENSITIVITY",
-                        "Touch swipe responsiveness, 3D look multiplier, Y-axis inversion & crosshair mode",
-                        SettingControl::SectionHeader("CAMERA", Icon::Shaders),
+                        "حساسية الكاميرا والتصويب",
+                        "استجابة السحب باللمس ومضاعف النظر ثلاثي الأبعاد وعكس المحور Y ووضع التصويب",
+                        SettingControl::SectionHeader("الكاميرا", Icon::Shaders),
                     ),
                     (
-                        "Sensitivity (Touch Look Speed)",
-                        "Direct finger drag camera rotation speed multiplier",
+                        "الحساسية (سرعة النظر باللمس)",
+                        "مضاعف سرعة تدوير الكاميرا بسحب الإصبع",
                         SettingControl::Slider {
                             value_label: &touch_sens,
                             fraction: touch_sens_frac,
@@ -6315,8 +6315,8 @@ impl Launcher {
                         },
                     ),
                     (
-                        "3D Camera Base Sensitivity",
-                        "Base in-game 3D look sensitivity stored in options.txt",
+                        "الحساسية الأساسية للكاميرا ثلاثية الأبعاد",
+                        "حساسية النظر الأساسية داخل اللعبة (محفوظة في options.txt)",
                         SettingControl::Slider {
                             value_label: &mouse_sens,
                             fraction: mouse_sens_frac,
@@ -6325,23 +6325,23 @@ impl Launcher {
                         },
                     ),
                     (
-                        "Invert Y-Axis",
-                        "Inverts vertical camera look direction for touch and mouse",
+                        "عكس المحور Y",
+                        "يعكس اتجاه النظر العمودي للمس والماوس",
                         SettingControl::Toggle(invert_y_active, Action::ToggleInvertY),
                     ),
                     (
-                        "Split Touch (Aim & Look)",
-                        "Separates aiming and camera look with center crosshair",
+                        "فصل اللمس (التصويب والنظر)",
+                        "يفصل التصويب عن حركة الكاميرا مع مؤشر في المنتصف",
                         SettingControl::Toggle(touch_cfg.crosshair(), Action::ToggleSplitControls),
                     ),
                     (
-                        "MOVEMENT, HUD SCALE & ERGONOMICS",
-                        "On-screen button scale, thumbstick vs D-Pad, active touch zone & haptics",
-                        SettingControl::SectionHeader("ERGONOMICS", Icon::Settings),
+                        "الحركة وحجم الواجهة والراحة",
+                        "حجم الأزرار، والعصا مقابل أزرار الاتجاه، ومنطقة اللمس، والاهتزاز",
+                        SettingControl::SectionHeader("الراحة", Icon::Settings),
                     ),
                     (
-                        "HUD Button Scale",
-                        "Global size multiplier for on-screen touch buttons",
+                        "حجم أزرار الواجهة",
+                        "مضاعف حجم عام لأزرار اللمس على الشاشة",
                         SettingControl::Slider {
                             value_label: &btn_scale,
                             fraction: btn_scale_frac,
@@ -6350,59 +6350,59 @@ impl Launcher {
                         },
                     ),
                     (
-                        "Movement Control Scheme",
-                        "Switch between classic D-Pad buttons and analog thumb joystick",
+                        "نمط التحكم بالحركة",
+                        "التبديل بين أزرار الاتجاه الكلاسيكية وعصا التحكم",
                         SettingControl::Button(scheme_str, Action::ToggleControlScheme, false),
                     ),
                     (
-                        "Joystick Active Touch Zone",
-                        "Choose Follow Finger, Mid-Bottom Left, Right Side, or Fixed origin",
+                        "منطقة لمس العصا",
+                        "اختر: يتبع الإصبع، أو أسفل المنتصف يسارًا، أو الجهة اليمنى، أو نقطة ثابتة",
                         SettingControl::Button(zone_str, Action::CycleJoystickZone, false),
                     ),
                     (
-                        "Left-Handed HUD Mirroring",
-                        "Mirrors movement controls to the right side of the screen",
+                        "عكس الواجهة لليد اليسرى",
+                        "ينقل أزرار الحركة إلى الجهة اليمنى من الشاشة",
                         SettingControl::Toggle(touch_cfg.left_handed, Action::ToggleLeftHanded),
                     ),
                     (
-                        "Toggle Sprint Mode",
-                        "Latch sprint on a single tap instead of holding the sprint button",
+                        "وضع الركض بالتبديل",
+                        "تثبيت الركض بضغطة واحدة بدل الاستمرار بالضغط",
                         SettingControl::Toggle(sprint_latch_active, Action::ToggleSprintLatch),
                     ),
                     (
-                        "Inventory Walk Controls",
-                        "Keep movement controls active while inventory or chest screens are open",
+                        "الحركة أثناء الحقيبة",
+                        "إبقاء أزرار الحركة فعّالة أثناء فتح الحقيبة أو الصناديق",
                         SettingControl::Toggle(
                             touch_cfg.inventory_controls,
                             Action::ToggleInventoryControls,
                         ),
                     ),
                     (
-                        "Auto-Jump",
-                        "Automatically jump when walking up 1-block terrain steps",
+                        "القفز التلقائي",
+                        "القفز تلقائيًا عند صعود درجات بارتفاع مكعب",
                         SettingControl::Toggle(opts.auto_jump, Action::ToggleAutoJump),
                     ),
                     (
-                        "Haptic Touch Vibration",
-                        "Tactile vibration feedback when pressing HUD buttons and breaking blocks",
+                        "اهتزاز اللمس",
+                        "اهتزاز عند الضغط على الأزرار وتكسير المكعبات",
                         SettingControl::Toggle(touch_cfg.vibrate, Action::ToggleTouchVibrate),
                     ),
                     (
-                        "VIRTUAL MOUSE & GYROSCOPE MOTION",
-                        "Windows 11 menu cursor scaling and motion-assisted gyroscope aiming",
-                        SettingControl::SectionHeader("POINTER & GYRO", Icon::Play),
+                        "الماوس الافتراضي وحركة الجيروسكوب",
+                        "حجم مؤشر القوائم بنمط Windows 11 والتصويب بالجيروسكوب",
+                        SettingControl::SectionHeader("المؤشر والجيروسكوب", Icon::Play),
                     ),
                     (
-                        "Authoritative Virtual Mouse",
-                        "Enable virtual mouse pointer in menus and on-demand in GoyControl",
+                        "الماوس الافتراضي الأساسي",
+                        "تفعيل مؤشر الماوس الافتراضي في القوائم وعند الطلب في GoyControl",
                         SettingControl::Toggle(
                             touch_cfg.virtual_mouse_enabled,
                             Action::ToggleVirtualMouseEnabled,
                         ),
                     ),
                     (
-                        "Virtual Cursor Scale",
-                        "Adjust size of the Windows 11 virtual mouse arrow in menus",
+                        "حجم المؤشر الافتراضي",
+                        "ضبط حجم سهم الماوس الافتراضي في القوائم",
                         SettingControl::Slider {
                             value_label: &ptr_size,
                             fraction: ptr_size_frac,
@@ -6411,13 +6411,13 @@ impl Launcher {
                         },
                     ),
                     (
-                        "Gyroscope Aiming",
-                        "Tilt your phone for fine bow and crosshair aiming adjustments",
+                        "التصويب بالجيروسكوب",
+                        "أمِل هاتفك لضبط دقيق لتصويب القوس والمؤشر",
                         SettingControl::Toggle(touch_cfg.gyroscope, Action::ToggleGyro),
                     ),
                     (
-                        "Gyroscope Sensitivity",
-                        "Fine-tune motion tilt speed when Gyroscope Aiming is enabled",
+                        "حساسية الجيروسكوب",
+                        "ضبط سرعة الميلان عند تفعيل التصويب بالجيروسكوب",
                         SettingControl::Slider {
                             value_label: &gyro_sens,
                             fraction: gyro_sens_frac,
@@ -6440,16 +6440,16 @@ impl Launcher {
                     let half_w = (content_w - 10.0) * 0.5;
                     for (i, (title, sub, badge, selected, action)) in [
                         (
-                            "MCPE (Default)",
-                            "Vanilla touch sprites, D-Pad & thumbstick",
-                            "CLASSIC HUD",
+                            "MCPE (الافتراضي)",
+                            "أيقونات اللمس الأصلية وأزرار الاتجاه والعصا",
+                            "واجهة كلاسيكية",
                             is_mcpe,
                             Action::SelectControlMode(horizon_client::touch::ControlStyle::Mcpe),
                         ),
                         (
                             "GoyControl",
-                            "Custom multi-bind HUD, macros & pass-through",
-                            "PRO OVERLAY",
+                            "واجهة مخصصة متعددة الربط مع ماكرو وتمرير",
+                            "واجهة احترافية",
                             is_goy,
                             Action::SelectControlMode(
                                 horizon_client::touch::ControlStyle::GoyControl,
@@ -6526,7 +6526,7 @@ impl Launcher {
                             11.0,
                             [chip_x + 4.0, picker_y + 10.0, chip_w - 8.0, 22.0],
                             if selected { my3_accent() } else { my3_muted() },
-                            if selected { "ACTIVE" } else { badge },
+                            if selected { "الحالي" } else { badge },
                         );
                         let text_x = rx + 44.0;
                         let max_w = (half_w - 134.0).max(56.0);
@@ -6574,7 +6574,7 @@ impl Launcher {
                         my3_accent(),
                     );
                     let studio_hdr = format!(
-                        "{} Studio  •  Active Preset: {}",
+                        "استوديو {}  •  الإعداد الحالي: {}",
                         sys_name, touch_cfg.preset_name
                     );
                     let hdr_max = (content_w - 82.0).max(120.0);
@@ -6588,7 +6588,7 @@ impl Launcher {
                         &fitted_hdr,
                     );
                     let path_tag = format!(
-                        "Storage: {}/{}.json  •  {} buttons",
+                        "التخزين: {}/{}.json  •  {} زر",
                         style.storage_subdir(),
                         touch_cfg.preset_id,
                         if is_goy {
@@ -6625,9 +6625,9 @@ impl Launcher {
                     let r_import = [r_editor[0] + btn_w_sm + btn_gap, btn_y_wb, btn_w_sm, 36.0];
                     let r_export = [r_import[0] + btn_w_sm + btn_gap, btn_y_wb, btn_w_sm, 36.0];
                     for (rect, lbl, act, primary) in [
-                        (r_editor, "Open Editor", Action::OpenControlEditor, true),
-                        (r_import, "Import JSON", Action::ImportControlProfile, false),
-                        (r_export, "Export Save", Action::ExportControlProfile, false),
+                        (r_editor, "فتح المحرر", Action::OpenControlEditor, true),
+                        (r_import, "استيراد JSON", Action::ImportControlProfile, false),
+                        (r_export, "تصدير وحفظ", Action::ExportControlProfile, false),
                     ] {
                         button(ui, &mut self.targets, rect, lbl, act, primary);
                         self.list_targets.push((rect, act));
@@ -6663,65 +6663,65 @@ impl Launcher {
                 self.list_view = Some([list_top, list_bottom, max_scroll]);
 
                 let active_mode_badge = if c.super_perf_mode {
-                    "Super Perf Active"
+                    "أداء فائق مفعّل"
                 } else if c.battery_perf_mode {
-                    "Battery Saver Active"
+                    "توفير البطارية مفعّل"
                 } else if c.max_fps_mode {
-                    "260 FPS Uncapped"
+                    "260 إطار بلا قيود"
                 } else {
-                    "Balanced Default"
+                    "متوازن (افتراضي)"
                 };
 
                 let rows: [(&str, &str, SettingControl<'_>); 9] = [
                     (
-                        "PERFORMANCE PROFILES & GPU PIPELINE",
-                        "Hardware-tuned presets for Mali-G52 / Adreno GPUs and high-refresh displays",
+                        "ملفات الأداء ومسار المعالج الرسومي",
+                        "إعدادات مضبوطة لمعالجات Mali-G52 وAdreno والشاشات عالية التحديث",
                         SettingControl::SectionHeader(active_mode_badge, Icon::Flask),
                     ),
                     (
-                        "Super Performance Mode",
-                        "Aggressive chunk culling, fast clouds, minimal particles & Vulkan batching",
+                        "وضع الأداء الفائق",
+                        "إخفاء chunk بقوة وسحب سريعة وجسيمات أقل وتجميع أوامر Vulkan",
                         SettingControl::Toggle(c.super_perf_mode, Action::ToggleSuperPerf),
                     ),
                     (
-                        "Battery Performance Mode",
-                        "Caps framerate to 60 FPS with VSync and reduces background worker wakeups",
+                        "وضع توفير البطارية",
+                        "يحدد الإطارات بـ 60 مع VSync ويقلل نشاط الخلفية",
                         SettingControl::Toggle(c.battery_perf_mode, Action::ToggleBatteryPerf),
                     ),
                     (
-                        "Max FPS Mode (Uncapped 260 FPS)",
-                        "Disables VSync, unlocks framerate ceiling and requests maximum display Hz",
+                        "وضع أقصى إطارات (260 بلا قيود)",
+                        "يعطل VSync ويفتح حد الإطارات ويطلب أعلى معدل تحديث للشاشة",
                         SettingControl::Toggle(c.max_fps_mode, Action::ToggleMaxFpsMode),
                     ),
                     (
-                        "LOW-LATENCY INPUT, STREAMING & SCHEDULER",
-                        "Direct touch dispatch, 4 MiB chunk upload budget boost & Android ADPF thermal hints",
-                        SettingControl::SectionHeader("Engine Tuning", Icon::Gear),
+                        "إدخال سريع الاستجابة والتحميل والجدولة",
+                        "تمرير اللمس مباشرة ورفع حد تحميل الـ chunk إلى 4 MiB وتلميحات ADPF الحرارية",
+                        SettingControl::SectionHeader("ضبط المحرك", Icon::Gear),
                     ),
                     (
-                        "Zero-Latency Touch Pipeline",
-                        "Bypasses redundant pointer filtering for instant camera & virtual mouse response",
+                        "مسار لمس بدون تأخير",
+                        "يتجاوز تصفية المؤشر الزائدة لاستجابة فورية للكاميرا والماوس الافتراضي",
                         SettingControl::Toggle(
                             c.zero_latency_touch,
                             Action::ToggleZeroLatencyTouch,
                         ),
                     ),
                     (
-                        "Fast Chunk Mesh Upload Boost",
-                        "Increases per-frame GPU upload budget to 4 MiB to eliminate movement stutter",
+                        "تسريع رفع شبكة الـ chunk",
+                        "يرفع حد الرفع لكل إطار إلى 4 MiB لإزالة التقطيع أثناء الحركة",
                         SettingControl::Toggle(c.fast_chunk_upload, Action::ToggleFastChunkUpload),
                     ),
                     (
-                        "Android ADPF Performance Hints",
-                        "Sends real-time CPU thermal & frame-work hints to the Android scheduler",
+                        "تلميحات الأداء ADPF لأندرويد",
+                        "يرسل تلميحات حرارة المعالج وعمل الإطارات لحظيًا إلى جدولة أندرويد",
                         SettingControl::Toggle(
                             c.device.performance_hints,
                             Action::PerformanceHints,
                         ),
                     ),
                     (
-                        "Detailed GPU Pass Profiling",
-                        "Records per-pass GPU timings in diagnostic reports (adds minor overhead)",
+                        "تحليل مفصل لمراحل المعالج الرسومي",
+                        "يسجل توقيت كل مرحلة في تقارير التشخيص (يضيف حملًا بسيطًا)",
                         SettingControl::Toggle(c.device.gpu_profile, Action::GpuProfile),
                     ),
                 ];
@@ -6762,46 +6762,46 @@ impl Launcher {
 
                 let has_err = self.home.join("android-error.txt").is_file();
                 let health_badge = if has_err {
-                    "Crash Log Recorded"
+                    "تم تسجيل سجل انهيار"
                 } else {
-                    "Runtime Healthy"
+                    "التشغيل سليم"
                 };
 
                 let rows: [(&str, &str, SettingControl<'_>); 7] = [
                     (
-                        "RUNTIME HEALTH & CRASH DIAGNOSTICS",
-                        "Live engine summary, shader/Vulkan health check, crash logs & ZIP bundle export",
+                        "سلامة التشغيل وتشخيص الانهيارات",
+                        "ملخص المحرك المباشر وفحص الشيدر/Vulkan وسجلات الانهيار وتصدير حزمة ZIP",
                         SettingControl::SectionHeader(health_badge, Icon::Terminal),
                     ),
                     (
-                        "Inspect logs & device summary",
-                        "Open interactive Diagnostics & Runtime Health Summary dialog",
-                        SettingControl::Button("View Summary", Action::Logs, true),
+                        "عرض السجلات وملخص الجهاز",
+                        "فتح نافذة التشخيص وملخص سلامة التشغيل",
+                        SettingControl::Button("عرض الملخص", Action::Logs, true),
                     ),
                     (
-                        "Export diagnostic report (.zip)",
-                        "Packages logs and device info into a local ZIP for troubleshooting",
-                        SettingControl::Button("Export ZIP", Action::ExportDiagnostics, false),
+                        "تصدير تقرير التشخيص (.zip)",
+                        "يجمع السجلات ومعلومات الجهاز في ملف ZIP محلي لحل المشاكل",
+                        SettingControl::Button("تصدير ZIP", Action::ExportDiagnostics, false),
                     ),
                     (
-                        "FRAME TELEMETRY & WORLD STORAGE",
-                        "JSONL frame-time recorder and direct access to profile world saves",
-                        SettingControl::SectionHeader("Telemetry & Saves", Icon::Folder),
+                        "قياس الإطارات وتخزين العوالم",
+                        "مسجّل زمن الإطارات بصيغة JSONL ووصول مباشر لعوالم الملف",
+                        SettingControl::SectionHeader("القياس والحفظ", Icon::Folder),
                     ),
                     (
-                        "Record gameplay performance",
-                        "Captures frame-time and chunk-build telemetry during Play (up to 30 min)",
+                        "تسجيل أداء اللعب",
+                        "يسجل زمن الإطارات وبناء الـ chunk أثناء اللعب (حتى 30 دقيقة)",
                         SettingControl::Toggle(c.record_performance, Action::RecordPerformance),
                     ),
                     (
-                        "Export raw performance data (.jsonl)",
-                        "Share or inspect recorded frame telemetry in Android Files",
-                        SettingControl::Button("Export JSONL", Action::ExportPerformance, false),
+                        "تصدير بيانات الأداء الخام (.jsonl)",
+                        "مشاركة أو فحص بيانات الإطارات المسجلة من ملفات أندرويد",
+                        SettingControl::Button("تصدير JSONL", Action::ExportPerformance, false),
                     ),
                     (
-                        "World backup & file manager",
-                        "Open worlds folder in system Files to back up or copy saves",
-                        SettingControl::Button("World Files", Action::WorldFiles, false),
+                        "نسخ العوالم احتياطيًا ومدير الملفات",
+                        "فتح مجلد العوالم في الملفات لنسخها احتياطيًا",
+                        SettingControl::Button("ملفات العوالم", Action::WorldFiles, false),
                     ),
                 ];
 
@@ -6875,7 +6875,7 @@ impl Launcher {
                     my3_text(),
                     &fit_name,
                 );
-                let sub_acct = format!("{status_line}  •  {saved_count} saved account(s)");
+                let sub_acct = format!("{status_line}  •  {saved_count} حساب محفوظ");
                 let fit_sub = ui.fit_text(Face::Regular, 12.2, &sub_acct, info_max);
                 ui.text(
                     Face::Regular,
@@ -6891,7 +6891,7 @@ impl Launcher {
                         ui,
                         &mut self.targets,
                         [content_x + content_w - act_btn_w * 2.0 - 20.0, btn_y, act_btn_w, 44.0],
-                        "Saved Accounts",
+                        "الحسابات المحفوظة",
                         Action::SavedAccounts,
                         false,
                     );
@@ -6899,7 +6899,7 @@ impl Launcher {
                         ui,
                         &mut self.targets,
                         [content_x + content_w - act_btn_w - 12.0, btn_y, act_btn_w, 44.0],
-                        "Sign Out",
+                        "تسجيل الخروج",
                         Action::SignOut,
                         false,
                     );
@@ -6908,7 +6908,7 @@ impl Launcher {
                         ui,
                         &mut self.targets,
                         [content_x + content_w - act_btn_w - 12.0, btn_y, act_btn_w, 44.0],
-                        "Saved Accounts",
+                        "الحسابات المحفوظة",
                         Action::SavedAccounts,
                         false,
                     );
@@ -6928,7 +6928,7 @@ impl Launcher {
                         cur_y + 15.0,
                         content_w - 28.0,
                         my3_text(),
-                        &format!("Account Error: {err_msg}"),
+                        &format!("خطأ في الحساب: {err_msg}"),
                     );
                     cur_y += err_h + 10.0;
                 }
@@ -6937,22 +6937,22 @@ impl Launcher {
                 let providers: [(&str, &str, &str, Action, bool); 3] = [
                     (
                         "Microsoft / Xbox Live",
-                        "Sign in with your official Mojang & Xbox Live account for online servers",
-                        "Microsoft Sign-In",
+                        "سجّل الدخول بحساب Mojang وXbox Live الرسمي للعب على السيرفرات",
+                        "تسجيل دخول Microsoft",
                         Action::MicrosoftAccount,
                         true,
                     ),
                     (
-                        "Ely.by Account",
-                        "Sign in with Ely.by credentials & 2FA for custom skins and Ely.by servers",
-                        "Ely.by Sign-In",
+                        "حساب Ely.by",
+                        "سجّل الدخول ببيانات Ely.by والتحقق الثنائي للسكنات المخصصة وسيرفرات Ely.by",
+                        "تسجيل دخول Ely.by",
                         Action::ElySignIn,
                         true,
                     ),
                     (
-                        "Offline Player Profile",
-                        "Set a local username for singleplayer worlds and offline LAN sessions",
-                        "Offline Profile",
+                        "ملف لاعب بدون اتصال",
+                        "تعيين اسم مستخدم محلي للعب الفردي وجلسات LAN بدون اتصال",
+                        "ملف بدون اتصال",
                         Action::OfflineAccount,
                         false,
                     ),
@@ -7069,7 +7069,7 @@ impl Launcher {
                 self.install_cancelled.store(true, Ordering::Relaxed);
                 self.install_paused.store(false, Ordering::Relaxed);
                 self.worker = None;
-                self.catalog.status = "Game preparation cancelled.".into();
+                self.catalog.status = "تم إلغاء تجهيز اللعبة.".into();
             }
             Some(Action::PauseCatalogDownload) => {
                 self.catalog.toggle_pause();
@@ -7141,7 +7141,7 @@ impl Launcher {
                 self.catalog.config.save(&self.home)?;
                 self.chooser = None;
                 self.catalog.status = format!(
-                    "Launcher UI scale set to {}.",
+                    "تم ضبط مقياس واجهة اللانشر على {}.",
                     self.catalog.config.ui_scale_label()
                 );
             }
@@ -7258,9 +7258,9 @@ impl Launcher {
                 self.catalog.config.save(&self.home)?;
                 self.catalog.config.apply_experimental_to_game(&self.home);
                 self.catalog.status = if self.catalog.config.super_perf_mode {
-                    "Super Performance Mode enabled: fast chunk culling, minimal particles & Vulkan batching."
+                    "تم تفعيل وضع الأداء الفائق: إخفاء سريع للـ chunk وجسيمات أقل وتجميع أوامر Vulkan."
                 } else {
-                    "Super Performance Mode disabled."
+                    "تم إيقاف وضع الأداء الفائق."
                 }
                 .into();
             }
@@ -7280,9 +7280,9 @@ impl Launcher {
                 self.catalog.config.save(&self.home)?;
                 self.catalog.config.apply_experimental_to_game(&self.home);
                 self.catalog.status = if self.catalog.config.battery_perf_mode {
-                    "Battery Performance Mode enabled: 60 FPS cap with VSync and balanced workers."
+                    "تم تفعيل وضع توفير البطارية: 60 إطارًا مع VSync وخيوط متوازنة."
                 } else {
-                    "Battery Performance Mode disabled."
+                    "تم إيقاف وضع توفير البطارية."
                 }
                 .into();
             }
@@ -7307,9 +7307,9 @@ impl Launcher {
                 self.catalog.config.save(&self.home)?;
                 self.catalog.config.apply_experimental_to_game(&self.home);
                 self.catalog.status = if self.catalog.config.max_fps_mode {
-                    "Max FPS Mode enabled: 260 FPS uncapped with VSync disabled and high-refresh requested."
+                    "تم تفعيل وضع أقصى إطارات: 260 بلا قيود مع إيقاف VSync وطلب أعلى تحديث."
                 } else {
-                    "Max FPS Mode disabled (balanced 120 FPS default restored)."
+                    "تم إيقاف وضع أقصى إطارات (عاد الإعداد المتوازن 120)."
                 }
                 .into();
             }
@@ -7318,9 +7318,9 @@ impl Launcher {
                 self.catalog.config.save(&self.home)?;
                 self.catalog.config.apply_experimental_to_game(&self.home);
                 self.catalog.status = if self.catalog.config.zero_latency_touch {
-                    "Zero-Latency Touch Pipeline active: zero deadzone on look and virtual mouse."
+                    "مسار اللمس بدون تأخير مفعّل: بدون منطقة ميتة للنظر والماوس الافتراضي."
                 } else {
-                    "Standard touch pipeline active."
+                    "مسار اللمس القياسي مفعّل."
                 }
                 .into();
             }
@@ -7329,9 +7329,9 @@ impl Launcher {
                 self.catalog.config.save(&self.home)?;
                 self.catalog.config.apply_experimental_to_game(&self.home);
                 self.catalog.status = if self.catalog.config.fast_chunk_upload {
-                    "Fast Chunk Mesh Upload Boost active."
+                    "تسريع رفع شبكة الـ chunk مفعّل."
                 } else {
-                    "Standard chunk mesh upload active."
+                    "رفع شبكة الـ chunk القياسي مفعّل."
                 }
                 .into();
             }
@@ -7343,7 +7343,7 @@ impl Launcher {
                 );
                 touch.switch_control_system(&game_home, style);
                 self.catalog.status = format!(
-                    "Control Mode set to {} (Active preset: '{}').",
+                    "تم ضبط وضع التحكم على {} (الإعداد الحالي: '{}').",
                     style.label(),
                     touch.preset_name
                 );
@@ -7366,7 +7366,7 @@ impl Launcher {
                         let _ = tc.settings.save_to(&game_home.join("horizon-touch.json"));
                     }
                     self.catalog.status = format!(
-                        "Saved {} preset '{}'.",
+                        "تم حفظ إعداد {} '{}'.",
                         tc.settings.control_style.label(),
                         tc.settings.preset_name
                     );
@@ -7385,7 +7385,7 @@ impl Launcher {
                 if let Some(meta) = presets.get(idx as usize) {
                     touch.select_preset(&game_home, style, &meta.id);
                     self.catalog.status = format!(
-                        "Selected {} preset '{}' ({}).",
+                        "تم اختيار إعداد {} '{}' ({}).",
                         style.label(),
                         meta.name,
                         meta.description
@@ -7399,12 +7399,12 @@ impl Launcher {
                     &game_home.join("horizon-touch.json"),
                 );
                 self.catalog.config.preset_edit_mode = "copy".into();
-                self.catalog.config.custom_profile_name = format!("{} Copy", touch.preset_name);
+                self.catalog.config.custom_profile_name = format!("نسخة {}", touch.preset_name);
                 self.catalog.config.custom_profile_desc = touch.preset_description.clone();
                 self.catalog.editing = Some("profile_name");
                 crate::platform::show(&self.catalog.config.custom_profile_name);
                 self.catalog.status = format!(
-                    "Step 1/2: Enter new {} preset name and press Enter.",
+                    "الخطوة 1/2: أدخل اسم إعداد {} الجديد ثم اضغط Enter.",
                     touch.control_style.label()
                 );
             }
@@ -7415,7 +7415,7 @@ impl Launcher {
                 );
                 if touch.is_default_preset() {
                     self.catalog.status = format!(
-                        "{} Default preset is protected and cannot be renamed or overwritten. Use 'Copy Preset' to create an editable copy.",
+                        "إعداد {} الافتراضي محمي ولا يمكن إعادة تسميته أو استبداله. استخدم «نسخ الإعداد» لإنشاء نسخة قابلة للتعديل.",
                         touch.control_style.label()
                     );
                 } else {
@@ -7425,7 +7425,7 @@ impl Launcher {
                     self.catalog.editing = Some("profile_name");
                     crate::platform::show(&self.catalog.config.custom_profile_name);
                     self.catalog.status = format!(
-                        "Step 1/2: Edit {} preset name and press Enter.",
+                        "الخطوة 1/2: عدّل اسم إعداد {} ثم اضغط Enter.",
                         touch.control_style.label()
                     );
                 }
@@ -7436,12 +7436,12 @@ impl Launcher {
                     &game_home.join("horizon-touch.json"),
                 );
                 self.catalog.config.preset_edit_mode = "copy".into();
-                self.catalog.config.custom_profile_name = format!("{} Copy", touch.preset_name);
+                self.catalog.config.custom_profile_name = format!("نسخة {}", touch.preset_name);
                 self.catalog.config.custom_profile_desc = touch.preset_description.clone();
                 self.catalog.editing = Some("profile_name");
                 crate::platform::show(&self.catalog.config.custom_profile_name);
                 self.catalog.status = format!(
-                    "Step 1/2: Enter new {} preset name and press Enter.",
+                    "الخطوة 1/2: أدخل اسم إعداد {} الجديد ثم اضغط Enter.",
                     touch.control_style.label()
                 );
             }
@@ -7454,7 +7454,7 @@ impl Launcher {
                     if let Ok(meta) = touch.save_or_replace_preset_by_name(&game_home, &name, &desc)
                     {
                         self.catalog.status = format!(
-                            "Replaced {} preset '{}' (controls/{}/{}.json).",
+                            "تم استبدال إعداد {} '{}' (controls/{}/{}.json).",
                             meta.system.label(),
                             meta.name,
                             meta.system.storage_subdir(),
@@ -7465,7 +7465,7 @@ impl Launcher {
             }
             Some(Action::CancelReplaceDuplicatePreset) => {
                 self.catalog.duplicate_preset_confirm = None;
-                self.catalog.status = "Cancelled replacing existing control preset.".into();
+                self.catalog.status = "تم إلغاء استبدال إعداد التحكم الموجود.".into();
             }
             Some(Action::ExportControlProfile) => {
                 let game_home = self.catalog.config.game_home(&self.home);
@@ -7486,14 +7486,14 @@ impl Launcher {
                         ) {
                             Ok(()) => {
                                 self.catalog.status = format!(
-                                    "Select where to save '{}' (also saved in controls/{}/ and copied to clipboard).",
+                                    "اختر مكان حفظ '{}' (يُحفظ أيضًا في controls/{}/ ويُنسخ إلى الحافظة).",
                                     suggested_name,
                                     touch.control_style.storage_subdir()
                                 );
                             }
                             Err(_) => {
                                 self.catalog.status = format!(
-                                    "Saved '{}' in controls/{}/{}.json and copied to File Manager clipboard.",
+                                    "تم حفظ '{}' في controls/{}/{}.json ونسخه إلى حافظة مدير الملفات.",
                                     suggested_name,
                                     touch.control_style.storage_subdir(),
                                     touch.preset_id
@@ -7517,7 +7517,7 @@ impl Launcher {
                 match crate::documents::begin_control_import(game_home) {
                     Ok(()) => {
                         self.catalog.status =
-                            "Pick a control .json file — Horizon will auto-detect MCPE or GoyControl and save it in the right folder."
+                            "اختر ملف تحكم .json — سيكتشف Horizon نوع MCPE أو GoyControl تلقائيًا ويحفظه في المجلد الصحيح."
                                 .into();
                     }
                     Err(err) => {
@@ -7627,28 +7627,28 @@ impl Launcher {
                 self.catalog.config.cache_budget_mib = mib.min(1024);
                 self.catalog.config.save(&self.home)?;
                 self.chooser = None;
-                self.catalog.status = "Disposable cache budget saved. Applies on next Play; not a total RAM or VRAM limit.".into();
+                self.catalog.status = "تم حفظ ميزانية الذاكرة المؤقتة. تُطبّق عند اللعب القادم وليست حدًا كاملًا للـ RAM أو VRAM.".into();
             }
             Some(Action::ToggleBundled(id)) => {
                 self.toggle_bundled_mod(id)?;
             }
             Some(Action::GameFiles) => {
                 self.catalog.status = if crate::platform::open_documents(crate::document_store::ROOT) {
-                    "Game files opened. Worlds, mods, packs, shaders and reports are available here."
-                } else { "Open system Files > Horizon Android." }.into();
+                    "تم فتح ملفات اللعبة. العوالم والمودات والحزم والشيدرز والتقارير متوفرة هنا."
+                } else { "افتح ملفات النظام / Horizon Android." }.into();
             }
             Some(Action::WorldFiles) => {
                 let id = crate::document_store::folder_id(self.catalog.config.profile, "worlds");
                 self.catalog.status = if crate::platform::open_documents(&id) {
-                    "Copy a complete world folder to back up or import. Finish copying before Play; never replace an existing world silently."
-                } else { "Open system Files > Horizon Android > Worlds. Copy complete world folders while the game is closed." }.into();
+                    "انسخ مجلد العالم كاملًا للنسخ الاحتياطي أو الاستيراد. أنهِ النسخ قبل اللعب، ولا تستبدل عالمًا موجودًا بدون انتباه."
+                } else { "افتح ملفات النظام / Horizon Android / Worlds. انسخ مجلدات العوالم كاملة والعبة مغلقة." }.into();
             }
             Some(Action::WorkerLimit) => self.open_chooser(chooser::Kind::WorkerLimit),
             Some(Action::ChooseWorkerLimit(limit)) => {
                 self.catalog.config.worker_limit = limit.min(64);
                 self.catalog.config.save(&self.home)?;
                 self.chooser = None;
-                self.catalog.status = "Chunk worker ceiling saved. Applies on the next Play; other engine threads are unchanged.".into();
+                self.catalog.status = "تم حفظ حد خيوط الـ chunk. يُطبّق عند اللعب القادم ولا تتغير خيوط المحرك الأخرى.".into();
             }
             Some(Action::DisplayHz) => self.open_chooser(chooser::Kind::DisplayHz),
             Some(Action::ChooseDisplayHz(hz)) => {
@@ -7660,13 +7660,13 @@ impl Launcher {
             }
             Some(Action::PerformanceHints) => {
                 self.catalog.config.device.performance_hints ^= true;
-                self.catalog.status="ADPF gives Android CPU frame-work hints on supported devices. It does not cap FPS or guarantee a speedup.".into();
+                self.catalog.status="يعطي ADPF تلميحات أداء للمعالج على الأجهزة المدعومة. لا يحدد الإطارات ولا يضمن زيادة السرعة.".into();
                 self.catalog.config.save(&self.home)?;
                 crate::device_runtime::configure(self.catalog.config.device);
             }
             Some(Action::GpuProfile) => {
                 self.catalog.config.device.gpu_profile ^= true;
-                self.catalog.status="Detailed GPU profiling records diagnostics and has overhead. Reports remain on this device.".into();
+                self.catalog.status="التحليل المفصل للمعالج الرسومي يسجل التشخيص ويضيف حملًا. تبقى التقارير على هذا الجهاز.".into();
                 self.catalog.config.save(&self.home)?;
                 crate::device_runtime::configure(self.catalog.config.device);
             }
@@ -7707,7 +7707,7 @@ impl Launcher {
                 self.catalog.installed_sub_tab = crate::catalog::InstalledSubTab::FileManager;
                 self.catalog.fm_navigate(&self.home, rel_dir.to_owned());
                 self.anim.trigger_page_transition();
-                self.catalog.status = format!("Opened '{rel_dir}' in Profile File Manager.");
+                self.catalog.status = format!("تم فتح '{rel_dir}' في مدير ملفات الملف.");
             }
             Some(Action::Import(kind)) => {
                 crate::platform::hide();
@@ -7733,18 +7733,18 @@ impl Launcher {
             }
             Some(Action::Repository) => {
                 self.catalog.status = if crate::platform::open_repository() {
-                    "Repository opened in browser."
+                    "تم فتح المستودع في المتصفح."
                 } else {
-                    "No browser available to open the repository."
+                    "لا يوجد متصفح لفتح المستودع."
                 }
                 .into();
             }
             Some(Action::Discord) => {
                 self.catalog.status = if crate::platform::open_url("https://discord.gg/CjyWBu2mC7")
                 {
-                    "Discord opened in browser."
+                    "تم فتح Discord في المتصفح."
                 } else {
-                    "No browser available to open Discord."
+                    "لا يوجد متصفح لفتح Discord."
                 }
                 .into();
             }
@@ -8085,7 +8085,7 @@ impl Launcher {
                 self.catalog.status = crate::diagnostics::summary(&self.home);
                 if let Ok(error) = std::fs::read_to_string(self.home.join("android-error.txt")) {
                     self.catalog.status = format!(
-                        "Last handled error: {}. {}",
+                        "آخر خطأ تمت معالجته: {}. {}",
                         crate::diagnostics::redact(&error),
                         self.catalog.status
                     );
@@ -8098,9 +8098,9 @@ impl Launcher {
             Some(Action::OpenReportsFolder) => {
                 self.diagnostics_modal_open = false;
                 self.catalog.status = if crate::platform::open_documents("reports") {
-                    "Opened Reports folder in system Files.".into()
+                    "تم فتح مجلد التقارير في ملفات النظام.".into()
                 } else {
-                    "Reports are saved under Horizon Android > Reports.".into()
+                    "تُحفظ التقارير في Horizon Android / Reports.".into()
                 };
             }
             Some(Action::ToggleLauncherAnimations) => {
@@ -8111,9 +8111,9 @@ impl Launcher {
                 );
                 self.catalog.config.save(&self.home)?;
                 self.catalog.status = if self.catalog.config.disable_launcher_animations {
-                    "Launcher animations disabled (instant page & modal transitions)."
+                    "تم تعطيل حركات اللانشر (انتقال فوري للصفحات والنوافذ)."
                 } else {
-                    "Launcher animations enabled."
+                    "تم تفعيل حركات اللانشر."
                 }
                 .into();
             }
@@ -8125,9 +8125,9 @@ impl Launcher {
                 self.catalog.config.apply_experimental_to_game(&self.home);
                 self.modify_touch_settings(|t| t.disable_game_animations = next);
                 self.catalog.status = if next {
-                    "In-game animations disabled (static textures, instant FOV/menus, no view bobbing)."
+                    "تم تعطيل حركات اللعبة (خامات ثابتة وانتقال فوري وبدون اهتزاز الكاميرا)."
                 } else {
-                    "In-game animations enabled."
+                    "تم تفعيل حركات اللعبة."
                 }
                 .into();
             }
@@ -8136,7 +8136,7 @@ impl Launcher {
                 let (sender, receiver) = mpsc::channel();
                 self.diagnostic_export = Some(receiver);
                 self.catalog.status =
-                    "Preparing local diagnostic ZIP. No upload; review before sharing.".into();
+                    "جارٍ تجهيز ملف ZIP للتشخيص محليًا. لا يتم رفع أي شيء؛ راجعه قبل المشاركة.".into();
                 std::thread::spawn(move || {
                     let result = crate::diagnostics::export(&home).map(|p| {
                         p.file_name()
@@ -8155,12 +8155,12 @@ impl Launcher {
                 }
                 self.catalog.config.save(&self.home)?;
                 self.catalog.status = if self.catalog.config.record_performance {
-                    "Recording starts on Play. Detailed timings add overhead. Return here to save the report."
-                } else { "Performance recording off." }.into();
+                    "يبدأ التسجيل عند اللعب. التوقيت المفصل يضيف حملًا. عد هنا لحفظ التقرير."
+                } else { "تسجيل الأداء متوقف." }.into();
             }
             Some(Action::ExportPerformance) => {
                 self.catalog.status = match crate::performance::export(&self.home) {
-                    Ok(()) => "Reports opened in Files. Copy or share a report from there.".into(),
+                    Ok(()) => "تم فتح التقارير في الملفات. انسخ التقرير أو شاركه من هناك.".into(),
                     Err(e) => e,
                 };
             }
@@ -8169,7 +8169,7 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = format!("Applied '{}' theme.", preset.label());
+                self.catalog.status = format!("تم تطبيق مظهر '{}'.", preset.label());
             }
             Some(Action::SetThemeAppearance(appearance)) => {
                 self.catalog.config.theme.appearance = appearance;
@@ -8183,7 +8183,7 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = format!("Switched to {}.", appearance.label());
+                self.catalog.status = format!("تم التبديل إلى {}.", appearance.label());
             }
             Some(Action::SetThemeBackgroundMode(mode)) => {
                 let was_custom = self.catalog.config.theme.background_mode
@@ -8192,7 +8192,7 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = format!("Background style set to {}.", mode.label());
+                self.catalog.status = format!("تم ضبط نمط الخلفية على {}.", mode.label());
                 // Custom GIF: pick a file the first time, or when Custom is tapped again.
                 if mode == horizon_client::ui_theme::BackgroundMode::Custom
                     && (was_custom
@@ -8202,7 +8202,7 @@ impl Launcher {
                     match crate::documents::begin_into_dir(self.home.join("backgrounds")) {
                         Ok(()) => {
                             self.catalog.status =
-                                "Choose a GIF for your custom background (photos are ignored)."
+                                "اختر ملف GIF للخلفية المخصصة (الصور تُتجاهل)."
                                     .into();
                         }
                         Err(error) => self.catalog.status = error,
@@ -8216,7 +8216,7 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = format!("Gradient direction set to {}.", dir.label());
+                self.catalog.status = format!("تم ضبط اتجاه التدرج على {}.", dir.label());
             }
             Some(Action::ToggleGradientThreeStops) => {
                 self.catalog.config.theme.use_three_stops =
@@ -8293,7 +8293,7 @@ impl Launcher {
                 horizon_client::ui_theme::set_active_theme(self.catalog.config.theme.resolve());
                 self.anim.trigger_theme_pulse();
                 self.catalog.config.save(&self.home)?;
-                self.catalog.status = "Theme reset to Horizon default (Obsidian Violet).".into();
+                self.catalog.status = "تمت إعادة المظهر إلى الافتراضي (Obsidian Violet).".into();
             }
             Some(Action::SkipIntro) => {
                 self.anim.intro_done = true;
@@ -8461,7 +8461,7 @@ impl Launcher {
                 }
             }
             Some(Action::FmOpenNewFolder) => {
-                self.catalog.fm_input_text = "New Folder".into();
+                self.catalog.fm_input_text = "مجلد جديد".into();
                 self.catalog.fm_modal = Some(crate::catalog::FmModal::NewFolder);
                 self.catalog.editing = Some("fm_new_folder");
                 crate::platform::show(&self.catalog.fm_input_text);
@@ -8473,7 +8473,7 @@ impl Launcher {
                 if let Some(entry) = self.catalog.fm_entries.get(idx).cloned() {
                     if crate::document_store::is_protected_root_folder(&entry.rel_path) {
                         self.catalog.status =
-                            "Built-in profile root folders cannot be renamed.".into();
+                            "لا يمكن إعادة تسمية المجلدات الجذرية للملف.".into();
                     } else {
                         self.catalog.fm_input_text = entry.name;
                         self.catalog.fm_modal = Some(crate::catalog::FmModal::Rename {
@@ -8488,7 +8488,7 @@ impl Launcher {
                 if let Some(rel) = self.catalog.fm_selected.iter().next().cloned() {
                     if crate::document_store::is_protected_root_folder(&rel) {
                         self.catalog.status =
-                            "Built-in profile root folders cannot be renamed.".into();
+                            "لا يمكن إعادة تسمية المجلدات الجذرية للملف.".into();
                     } else {
                         let cur_name = rel.rsplit_once('/').map_or(rel.as_str(), |(_, n)| n);
                         self.catalog.fm_input_text = cur_name.to_owned();
@@ -8498,7 +8498,7 @@ impl Launcher {
                         crate::platform::show(&self.catalog.fm_input_text);
                     }
                 } else {
-                    self.catalog.status = "Select a single file or folder to rename.".into();
+                    self.catalog.status = "اختر ملفًا أو مجلدًا واحدًا لإعادة تسميته.".into();
                 }
             }
             Some(Action::FmSubmitRename) => {
@@ -8508,7 +8508,7 @@ impl Launcher {
                 if let Some(entry) = self.catalog.fm_entries.get(idx).cloned() {
                     if crate::document_store::is_protected_root_folder(&entry.rel_path) {
                         self.catalog.status =
-                            "Built-in profile root folders cannot be deleted.".into();
+                            "لا يمكن حذف المجلدات الجذرية للملف.".into();
                     } else {
                         self.catalog.fm_modal = Some(crate::catalog::FmModal::ConfirmDelete {
                             paths: vec![entry.rel_path],
@@ -8518,7 +8518,7 @@ impl Launcher {
             }
             Some(Action::FmRequestDeleteSelected) => {
                 if self.catalog.fm_selected.is_empty() {
-                    self.catalog.status = "Select one or more items to delete.".into();
+                    self.catalog.status = "اختر عنصرًا أو أكثر للحذف.".into();
                 } else {
                     let paths: Vec<String> = self
                         .catalog
@@ -8529,7 +8529,7 @@ impl Launcher {
                         .collect();
                     if paths.is_empty() {
                         self.catalog.status =
-                            "Built-in profile root folders cannot be deleted.".into();
+                            "لا يمكن حذف المجلدات الجذرية للملف.".into();
                     } else {
                         self.catalog.fm_modal =
                             Some(crate::catalog::FmModal::ConfirmDelete { paths });
@@ -8625,7 +8625,7 @@ impl Launcher {
                         Err(e) => self.catalog.status = e,
                     }
                 } else {
-                    self.catalog.status = "Select a file or folder (or tap Export on any row) to export.".into();
+                    self.catalog.status = "اختر ملفًا أو مجلدًا (أو اضغط تصدير في أي صف) للتصدير.".into();
                 }
             }
             Some(Action::OpenUpdateScreen) => {
@@ -8657,7 +8657,7 @@ impl Launcher {
                 }
             }
             Some(Action::CheckForUpdates) => {
-                self.catalog.status = "Checking for updates...".into();
+                self.catalog.status = "جارٍ التحقق من التحديثات...".into();
                 crate::updater::check_in_background();
             }
             Some(Action::FmCloseModal) => {

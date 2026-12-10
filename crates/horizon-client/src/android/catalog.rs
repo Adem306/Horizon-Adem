@@ -1960,7 +1960,7 @@ impl Catalog {
             self.fetch_icons(home);
         } else {
             self.results.clear();
-            self.status = "Searching... You can switch tabs while results load.".into();
+            self.status = "جارٍ البحث... يمكنك التنقل بين التبويبات أثناء تحميل النتائج.".into();
         }
         self.start_search();
     }
