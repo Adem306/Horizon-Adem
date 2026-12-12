@@ -70,6 +70,25 @@ jobs:
             echo "HORIZON_ANDROID_KEY_ALIAS=androiddebugkey"
             echo "HORIZON_ANDROID_KEY_PASSWORD=android"
           } >> "$GITHUB_ENV"
+      - name: Check that the signing key opens
+        run: |
+          set -uo pipefail
+          if ! keytool -list -keystore .local/android/ci.keystore -storepass android -alias androiddebugkey > keytool-check.txt 2>&1; then
+            echo "::warning::Your saved signing key could not be opened (wrong alias or password). Building with a throwaway key instead."
+            {
+              echo "### Saved signing key did not open"
+              echo "Expected alias androiddebugkey and password android. keytool said:"
+              echo '```'
+              cat keytool-check.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            rm -f .local/android/ci.keystore
+            keytool -genkeypair -keystore .local/android/ci.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Horizon Android Dev CI"
+          else
+            echo "Signing key OK"
+          fi
+          rm -f keytool-check.txt
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -114,11 +133,25 @@ jobs:
         env:
           ABI: ${{ matrix.abi }}
         run: |
+          set -o pipefail
           python3 tools/android_build.py --abi "$ABI" --public --profile release \
             --sdk "$ANDROID_HOME" --java-home "${JAVA_HOME_17_X64:-$JAVA_HOME}" --gradle "$(command -v gradle)" \
             --ndk-version 28.2.13676358 --build-tools-version 35.0.0 \
             --dev-build "${GITHUB_RUN_NUMBER}.${GITHUB_SHA:0:12}" \
-            --dev-version-code "$((1000 + GITHUB_RUN_NUMBER))"
+            --dev-version-code "$((1000 + GITHUB_RUN_NUMBER))" 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Show why the build failed
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/build.log" ]; then
+            {
+              echo "### Build failure details"
+              echo '```'
+              grep -n -E "error(\[|:)|FAILED|What went wrong|Caused by|Keystore|password|panicked" "$RUNNER_TEMP/build.log" | tail -40 || true
+              echo '--- last 40 lines ---'
+              tail -40 "$RUNNER_TEMP/build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Collect only audited APK and public metadata
         env:
           ABI: ${{ matrix.abi }}
