@@ -49,11 +49,21 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
-      - name: Create a throwaway CI signing key
+      - name: Restore your signing key (or create a throwaway one)
+        env:
+          DEV_KEYSTORE: ${{ secrets.ANDROID_DEV_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
           mkdir -p .local/android
-          keytool -genkeypair -keystore .local/android/ci.keystore -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Horizon Android Dev CI"
+          if [ -n "${DEV_KEYSTORE}" ]; then
+            echo "Using the signing key stored in ANDROID_DEV_KEYSTORE_BASE64"
+            printf '%s' "${DEV_KEYSTORE}" | base64 -d > .local/android/ci.keystore
+          else
+            echo "No saved key found; creating a throwaway one (the APK cannot update older installs)"
+            keytool -genkeypair -keystore .local/android/ci.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Horizon Android Dev CI"
+          fi
+          chmod 600 .local/android/ci.keystore
           {
             echo "HORIZON_ANDROID_KEYSTORE=$GITHUB_WORKSPACE/.local/android/ci.keystore"
             echo "HORIZON_ANDROID_KEYSTORE_PASSWORD=android"
