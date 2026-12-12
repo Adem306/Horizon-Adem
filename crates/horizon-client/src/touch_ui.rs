@@ -20,6 +20,87 @@ pub struct PresetDialogState {
     pub confirm_replace_open: bool,
 }
 
+fn touch_control_label_ar(control: crate::touch::Control) -> &'static str {
+    match control {
+        crate::touch::Control::Move => "الحركة",
+        crate::touch::Control::Sprint => "الركض",
+        crate::touch::Control::Jump => "القفز",
+        crate::touch::Control::Sneak => "التخفي",
+        crate::touch::Control::Attack => "الهجوم",
+        crate::touch::Control::Use => "الاستخدام",
+        crate::touch::Control::Chat => "الدردشة",
+        crate::touch::Control::Pause => "الإيقاف المؤقت",
+        crate::touch::Control::Settings => "الإعدادات",
+        crate::touch::Control::Inventory => "الحقيبة",
+        crate::touch::Control::Debug => "التصحيح",
+        crate::touch::Control::Perspective => "منظور الكاميرا",
+        crate::touch::Control::Offhand => "تبديل اليد",
+        crate::touch::Control::Shield => "رفع الدرع",
+    }
+}
+
+fn joystick_area_label_ar(area: crate::touch::JoystickMoveArea) -> &'static str {
+    match area {
+        crate::touch::JoystickMoveArea::MidBottomLeft => "منتصف أسفل اليسار (أي موضع)",
+        crate::touch::JoystickMoveArea::RightSideAnywhere => "الجانب الأيمن (مع تجاهل الأزرار)",
+        crate::touch::JoystickMoveArea::AbsoluteFixed => "موضع ثابت",
+        crate::touch::JoystickMoveArea::FollowFinger => "يتبع الإصبع (عائم)",
+    }
+}
+
+fn control_style_label_ar(style: crate::touch::ControlStyle) -> &'static str {
+    match style {
+        crate::touch::ControlStyle::Mcpe => "MCPE (افتراضي)",
+        crate::touch::ControlStyle::GoyControl => "GoyControl",
+    }
+}
+
+fn control_style_section_title_ar(style: crate::touch::ControlStyle) -> &'static str {
+    match style {
+        crate::touch::ControlStyle::Mcpe => "عناصر تحكم MCPE",
+        crate::touch::ControlStyle::GoyControl => "عناصر تحكم GoyControl",
+    }
+}
+
+fn touch_binding_label_ar(token: &str) -> String {
+    let label = crate::touch::custom::friendly_token_name(token);
+    match label.as_str() {
+        "Unassigned" => "غير معيّن".into(),
+        "None" => "لا شيء".into(),
+        "LMB (Attack)" => "زر الماوس الأيسر (هجوم)".into(),
+        "RMB (Use)" => "زر الماوس الأيمن (استخدام)".into(),
+        "MMB (Pick)" => "زر الماوس الأوسط (التقاط كتلة)".into(),
+        "Mouse 4" => "زر الماوس 4".into(),
+        "Mouse 5" => "زر الماوس 5".into(),
+        "Wheel Up" => "عجلة التمرير لأعلى".into(),
+        "Wheel Down" => "عجلة التمرير لأسفل".into(),
+        "Virtual Mouse" => "الماوس الافتراضي".into(),
+        "Mouse Look" => "النظر بالماوس".into(),
+        "Attack / Mine" => "هجوم / تعدين".into(),
+        "Use / Place" => "استخدام / وضع".into(),
+        "Walk Forward" => "التقدم".into(),
+        "Strafe Left" => "حركة جانبية إلى اليسار".into(),
+        "Walk Back" => "التراجع".into(),
+        "Strafe Right" => "حركة جانبية إلى اليمين".into(),
+        "Jump" => "القفز".into(),
+        "Sneak" => "التخفي".into(),
+        "Sprint" => "الركض".into(),
+        "Drop Item" => "إسقاط العنصر".into(),
+        "Inventory" => "الحقيبة".into(),
+        "Open Chat" => "فتح الدردشة".into(),
+        "Player List" => "قائمة اللاعبين".into(),
+        "Pick Block" => "التقاط كتلة".into(),
+        "Command /" => "الأمر /".into(),
+        "Hide HUD (F1)" => "إخفاء HUD (F1)".into(),
+        "Screenshot (F2)" => "لقطة شاشة (F2)".into(),
+        "Perspective (F5)" => "منظور الكاميرا (F5)".into(),
+        "Swap Hands (F)" => "تبديل اليدين (F)".into(),
+        "Advancements (L)" => "الإنجازات (L)".into(),
+        "Debug Info (F3)" => "معلومات التصحيح (F3)".into(),
+        _ => label,
+    }
+}
+
 pub struct TouchUi {
     pub expanded: bool,
     pub floating_menu: bool,
@@ -1130,32 +1211,32 @@ const KB_ROWS: &[&[(&str, &str, f32)]] = &[
 ];
 
 const MOUSE_AND_ACTION_ITEMS: &[(&str, &str)] = &[
-    ("Left Click (LMB)", "key.mouse.left"),
-    ("Right Click (RMB)", "key.mouse.right"),
-    ("Middle Click (MMB)", "key.mouse.middle"),
-    ("Mouse 4 (Back)", "key.mouse.4"),
-    ("Mouse 5 (Forward)", "key.mouse.5"),
-    ("Scroll Wheel Up", "mouse.scroll.up"),
-    ("Scroll Wheel Down", "mouse.scroll.down"),
-    ("Toggle Virtual Mouse", "mouse.virtual.toggle"),
-    ("Mouse Look Area", "mouse.look"),
-    ("Action: Attack / Mine", "action:key.attack"),
-    ("Action: Use / Place", "action:key.use"),
-    ("Action: Jump", "action:key.jump"),
-    ("Action: Sneak", "action:key.sneak"),
-    ("Action: Sprint", "action:key.sprint"),
-    ("Action: Swap Hands (F)", "action:key.swapOffhand"),
-    ("Action: Drop Item (Q)", "action:key.drop"),
-    ("Action: Inventory (E)", "action:key.inventory"),
-    ("Action: Pick Block", "action:key.pickItem"),
-    ("Action: Open Chat (T)", "action:key.chat"),
-    ("Action: Command (/)", "action:key.command"),
-    ("Action: Player List", "action:key.playerlist"),
-    ("Action: Hide HUD (F1)", "action:key.toggleGui"),
-    ("Action: Screenshot (F2)", "action:key.screenshot"),
-    ("Action: Debug Info (F3)", "action:key.debug.overlay"),
-    ("Action: Perspective (F5)", "action:key.togglePerspective"),
-    ("Action: Advancements (L)", "action:key.advancements"),
+    ("النقر الأيسر (LMB)", "key.mouse.left"),
+    ("النقر الأيمن (RMB)", "key.mouse.right"),
+    ("النقر الأوسط (MMB)", "key.mouse.middle"),
+    ("زر الماوس 4 (رجوع)", "key.mouse.4"),
+    ("زر الماوس 5 (تقديم)", "key.mouse.5"),
+    ("عجلة التمرير لأعلى", "mouse.scroll.up"),
+    ("عجلة التمرير لأسفل", "mouse.scroll.down"),
+    ("تبديل الماوس الافتراضي", "mouse.virtual.toggle"),
+    ("منطقة النظر بالماوس", "mouse.look"),
+    ("إجراء: هجوم / تعدين", "action:key.attack"),
+    ("إجراء: استخدام / وضع", "action:key.use"),
+    ("إجراء: قفز", "action:key.jump"),
+    ("إجراء: تخفٍّ", "action:key.sneak"),
+    ("إجراء: ركض", "action:key.sprint"),
+    ("إجراء: تبديل اليدين (F)", "action:key.swapOffhand"),
+    ("إجراء: إسقاط العنصر (Q)", "action:key.drop"),
+    ("إجراء: الحقيبة (E)", "action:key.inventory"),
+    ("إجراء: التقاط كتلة", "action:key.pickItem"),
+    ("إجراء: فتح الدردشة (T)", "action:key.chat"),
+    ("إجراء: أمر (/)", "action:key.command"),
+    ("إجراء: قائمة اللاعبين", "action:key.playerlist"),
+    ("إجراء: إخفاء HUD (F1)", "action:key.toggleGui"),
+    ("إجراء: لقطة شاشة (F2)", "action:key.screenshot"),
+    ("إجراء: معلومات التصحيح (F3)", "action:key.debug.overlay"),
+    ("إجراء: منظور الكاميرا (F5)", "action:key.togglePerspective"),
+    ("إجراء: الإنجازات (L)", "action:key.advancements"),
 ];
 
 fn draw_input_picker_modal(
@@ -1190,18 +1271,18 @@ fn draw_input_picker_modal(
             ui.rounded(dx, dy, dw, dh, 8.0, bg_card);
             ui.stroke_rounded(dx, dy, dw, dh, 8.0, 2.0, accent);
             let title_str = if for_custom_send {
-                "Send Custom Input — Choose Input Type".to_owned()
+                "إرسال إدخال مخصص — اختر نوع الإدخال".to_owned()
             } else if mcpe_exclusive {
-                "MCPE Custom Button — Choose Exclusive Binding".to_owned()
+                "زر MCPE مخصص — اختر ربطًا حصريًا".to_owned()
             } else {
-                format!("Assign Event Slot #{} — Choose Input Type", event_slot + 1)
+                format!("تعيين خانة الحدث #{} — اختر نوع الإدخال", event_slot + 1)
             };
             let sub_str = if for_custom_send {
-                "Tap any physical key, use System Keyboard, or pick from the PC layout below."
+                "المس أي مفتاح فعلي، أو استخدم لوحة النظام، أو اختر من تخطيط PC أدناه."
             } else if mcpe_exclusive {
-                "Exclusive binding: Keyboard OR Mouse (selecting one clears the other)."
+                "ربط حصري: لوحة المفاتيح أو الماوس (اختيار أحدهما يلغي الآخر)."
             } else {
-                "Each GoyControl button supports up to 4 simultaneous Event Slots (#1–#4)."
+                "يدعم كل زر في GoyControl حتى 4 خانات أحداث متزامنة (#1–#4)."
             };
             ui.text_clipped(
                 Face::SemiBold,
@@ -1219,20 +1300,20 @@ fn draw_input_picker_modal(
             for (r, title, sub) in [
                 (
                     r_kb,
-                    "Keyboard Key",
+                    "مفتاح من لوحة المفاتيح",
                     if mcpe_exclusive {
-                        "Bind 1 key (clears mouse binding)"
+                        "اربط مفتاحًا واحدًا (يلغي ربط الماوس)"
                     } else {
-                        "Full 104-Key horizontal PC keyboard"
+                        "لوحة مفاتيح PC أفقية كاملة من 104 مفاتيح"
                     },
                 ),
                 (
                     r_ms,
-                    "Mouse & Actions",
+                    "الماوس والإجراءات",
                     if mcpe_exclusive {
-                        "Bind 1 mouse/action (clears key)"
+                        "اربط ماوسًا أو إجراءً واحدًا (يلغي ربط المفتاح)"
                     } else {
-                        "LMB, RMB, MMB, Scroll, Look & Actions"
+                        "LMB وRMB وMMB والتمرير والنظر والإجراءات"
                     },
                 ),
             ] {
@@ -1261,13 +1342,13 @@ fn draw_input_picker_modal(
                 11.0,
                 r_sys,
                 accent,
-                "Type / Capture Key (System / Physical Keyboard)",
+                "اكتب مفتاحًا أو التقطه (لوحة النظام / لوحة فعلية)",
             );
             if for_custom_send {
                 let r_can = [dx + 16.0, dy + 198.0, dw - 32.0, 44.0];
                 ui.rounded(r_can[0], r_can[1], r_can[2], r_can[3], 6.0, bg_hi);
                 ui.stroke_rounded(r_can[0], r_can[1], r_can[2], r_can[3], 6.0, 2.0, border_c);
-                ui.centered_fit(Face::SemiBold, 11.2, r_can, text_c, "Cancel");
+                ui.centered_fit(Face::SemiBold, 11.2, r_can, text_c, "إلغاء");
             } else {
                 let r_clr = [dx + 16.0, dy + 198.0, cw, 44.0];
                 let r_can = [dx + 24.0 + cw, dy + 198.0, cw, 44.0];
@@ -1278,11 +1359,11 @@ fn draw_input_picker_modal(
                     11.0,
                     r_clr,
                     danger_c,
-                    "Clear / Unassign Slot",
+                    "مسح / إلغاء تعيين الخانة",
                 );
                 ui.rounded(r_can[0], r_can[1], r_can[2], r_can[3], 6.0, bg_hi);
                 ui.stroke_rounded(r_can[0], r_can[1], r_can[2], r_can[3], 6.0, 2.0, border_c);
-                ui.centered_fit(Face::SemiBold, 11.2, r_can, text_c, "Cancel");
+                ui.centered_fit(Face::SemiBold, 11.2, r_can, text_c, "إلغاء");
             }
         }
         PickerStep::Keyboard { event_slot } => {
@@ -1294,12 +1375,12 @@ fn draw_input_picker_modal(
             ui.rounded(dx, dy, dw, dh, 8.0, bg_card);
             ui.stroke_rounded(dx, dy, dw, dh, 8.0, 2.0, accent);
             let title_str = if for_custom_send {
-                "Send Custom Input — Full PC Keyboard (Tap or Swipe)".to_owned()
+                "إرسال إدخال مخصص — لوحة مفاتيح PC كاملة (المس أو مرّر)".to_owned()
             } else if mcpe_exclusive {
-                "MCPE Exclusive Keyboard Binding (Clears Mouse)".to_owned()
+                "ربط لوحة مفاتيح حصري لـ MCPE (يلغي ربط الماوس)".to_owned()
             } else {
                 format!(
-                    "Event Slot #{} — Full PC Keyboard (Tap or Swipe)",
+                    "خانة الحدث #{} — لوحة مفاتيح PC كاملة (المس أو مرّر)",
                     event_slot + 1
                 )
             };
@@ -1317,10 +1398,10 @@ fn draw_input_picker_modal(
             let b_right = [dx + dw - 134.0, dy + 8.0, 56.0, 26.0];
             let b_back = [dx + dw - 72.0, dy + 8.0, 58.0, 26.0];
             for (r, lbl) in [
-                (b_ime, "Sys Key"),
-                (b_left, "◀ Left"),
-                (b_right, "Right ▶"),
-                (b_back, "Back"),
+                (b_ime, "مفتاح النظام"),
+                (b_left, "◀ يسار"),
+                (b_right, "يمين ▶"),
+                (b_back, "رجوع"),
             ] {
                 ui.rounded(r[0], r[1], r[2], r[3], 6.0, bg_hi);
                 ui.stroke_rounded(r[0], r[1], r[2], r[3], 6.0, 2.0, border_c);
@@ -1370,12 +1451,12 @@ fn draw_input_picker_modal(
             ui.rounded(dx, dy, dw, dh, 8.0, bg_card);
             ui.stroke_rounded(dx, dy, dw, dh, 8.0, 2.0, accent);
             let title_str = if for_custom_send {
-                "Send Custom Input — Mouse Buttons, Wheel & Actions".to_owned()
+                "إرسال إدخال مخصص — أزرار الماوس والعجلة والإجراءات".to_owned()
             } else if mcpe_exclusive {
-                "MCPE Exclusive Mouse/Action Binding (Clears Keyboard Binding)".to_owned()
+                "ربط ماوس/إجراء حصري لـ MCPE (يلغي ربط لوحة المفاتيح)".to_owned()
             } else {
                 format!(
-                    "Event Slot #{} — Mouse Buttons, Wheel, Look & Actions",
+                    "خانة الحدث #{} — أزرار الماوس والعجلة والنظر والإجراءات",
                     event_slot + 1
                 )
             };
@@ -1390,7 +1471,7 @@ fn draw_input_picker_modal(
             let b_back = [dx + dw - 72.0, dy + 8.0, 58.0, 26.0];
             ui.rounded(b_back[0], b_back[1], b_back[2], b_back[3], 6.0, bg_hi);
             ui.stroke_rounded(b_back[0], b_back[1], b_back[2], b_back[3], 6.0, 2.0, border_c);
-            ui.centered_fit(Face::SemiBold, 10.2, b_back, text_c, "Back");
+            ui.centered_fit(Face::SemiBold, 10.2, b_back, text_c, "رجوع");
 
             let cols = 3usize;
             let rows = MOUSE_AND_ACTION_ITEMS.len().div_ceil(cols).max(1);
@@ -2120,7 +2201,7 @@ impl TouchUi {
                 if inside(save_r) {
                     let name = dlg.name_input.trim().to_owned();
                     let description = if dlg.desc_input.trim().is_empty() {
-                        format!("Custom {} layout", settings.control_style.label())
+                        format!("تخطيط {} مخصص", control_style_label_ar(settings.control_style))
                     } else {
                         dlg.desc_input.trim().to_owned()
                     };
@@ -2171,12 +2252,12 @@ impl TouchUi {
             let save_r = [mdx + 14.0, mdy + mdh - 56.0, mdw - 28.0, 44.0];
             if inside(save_r) {
                 let name = if dlg.name_input.trim().is_empty() {
-                    "Custom Preset".to_owned()
+                    "إعداد مخصص".to_owned()
                 } else {
                     dlg.name_input.trim().to_owned()
                 };
                 let description = if dlg.desc_input.trim().is_empty() {
-                    format!("Custom {} layout", settings.control_style.label())
+                    format!("تخطيط {} مخصص", control_style_label_ar(settings.control_style))
                 } else {
                     dlg.desc_input.trim().to_owned()
                 };
@@ -2241,7 +2322,7 @@ impl TouchUi {
                     self.preset_dialog = Some(PresetDialogState {
                         is_copy: true,
                         target_id: preset.id.clone(),
-                        name_input: format!("{} Copy", preset.name),
+                        name_input: format!("{} - نسخة", preset.name),
                         desc_input: preset.description.clone(),
                         editing_desc: false,
                         confirm_replace_open: false,
@@ -2833,7 +2914,7 @@ impl TouchUi {
             dx + 52.0,
             dy + 7.0,
             text_c,
-            "Horizon Control Hub",
+            "مركز تحكم Horizon",
         );
         ui.text(
             Face::Regular,
@@ -2841,14 +2922,14 @@ impl TouchUi {
             dx + 52.0,
             dy + 25.0,
             muted_c,
-            "Touch controls, virtual mouse & HUD layout",
+            "عناصر التحكم باللمس والماوس الافتراضي وتخطيط HUD",
         );
 
         // Active Control System Pill Badge in Header
         let mode_badge_txt = if settings.control_style == ControlStyle::Mcpe {
-            "MCPE Controls"
+            "عناصر تحكم MCPE"
         } else {
-            "GoyControl HUD"
+            "HUD لنظام GoyControl"
         };
         let badge_w = 104.0;
         let badge_r = [dx + dw - 188.0, dy + 11.0, badge_w, 26.0];
@@ -2864,15 +2945,15 @@ impl TouchUi {
         let done_r = [dx + dw - 76.0, dy + 10.0, 62.0, 28.0];
         ui.rounded(done_r[0], done_r[1], done_r[2], done_r[3], 9.0, card_bg);
         ui.border(done_r[0], done_r[1], done_r[2], done_r[3], 9.0, border_c);
-        ui.centered_fit(Face::SemiBold, 11.0, done_r, text_c, "Done");
+        ui.centered_fit(Face::SemiBold, 11.0, done_r, text_c, "تم");
 
         // Left Sidebar Navigation Tabs (Recommended, Controls, Aiming, Buttons, Advanced)
         let tabs: [(Icon, &str); 5] = [
-            (Icon::HorizonLogo, "Recommended"),
-            (Icon::Gamepad, "Controls"),
-            (Icon::Crosshair, "Aiming"),
-            (Icon::MicrosoftGrid, "Buttons"),
-            (Icon::Flask, "Advanced"),
+            (Icon::HorizonLogo, "موصى به"),
+            (Icon::Gamepad, "التحكم"),
+            (Icon::Crosshair, "التصويب"),
+            (Icon::MicrosoftGrid, "الأزرار"),
+            (Icon::Flask, "متقدم"),
         ];
         let tab_start_y = dy + 54.0;
         for (ti, (ic, lbl)) in tabs.into_iter().enumerate() {
@@ -2953,7 +3034,7 @@ impl TouchUi {
                     cx,
                     body_y,
                     muted_c,
-                    "REAL-TIME 3D RESOLUTION & PERFORMANCE",
+                    "دقة العرض ثلاثية الأبعاد والأداء",
                 );
                 let res_y = body_y + 18.0;
                 ui.rounded(cx, res_y, cw, 78.0, 11.0, card_bg);
@@ -2964,7 +3045,7 @@ impl TouchUi {
                     cx + 14.0,
                     res_y + 6.0,
                     text_c,
-                    "Real-Time 3D Resolution Scale (Zero-Lag)",
+                    "مقياس دقة 3D الفوري (بلا تأخير)",
                 );
                 let res_pct = settings.resolution_scale_percent.clamp(25, 100);
                 let res_txt = format!("{res_pct}%");
@@ -3034,7 +3115,7 @@ impl TouchUi {
                     cx,
                     body_y + 102.0,
                     muted_c,
-                    "FAST AIM, VIRTUAL MOUSE & CONTROLS",
+                    "التصويب السريع والماوس الافتراضي والتحكم",
                 );
                 let sens_y = body_y + 118.0;
                 ui.rounded(cx, sens_y, cw, 50.0, 11.0, card_bg);
@@ -3045,7 +3126,7 @@ impl TouchUi {
                     cx + 14.0,
                     sens_y + 6.0,
                     text_c,
-                    "Touch Look Sensitivity",
+                    "حساسية النظر باللمس",
                 );
                 let pct_txt = format!("{:.0}%", settings.sensitivity * 100.0);
                 let pill_w = 48.0;
@@ -3085,8 +3166,8 @@ impl TouchUi {
                 draw_toggle_row(
                     &mut ui,
                     body_y + 176.0,
-                    "Virtual Mouse Pointer",
-                    "Off by default; enable for desktop pointer in menus & inventory",
+                    "مؤشر الماوس الافتراضي",
+                    "معطّل افتراضيًا؛ فعّله لاستخدام مؤشر سطح المكتب في القوائم والحقيبة",
                     Some(settings.virtual_mouse_enabled),
                     None,
                 );
@@ -3100,7 +3181,7 @@ impl TouchUi {
                     cx + 14.0,
                     spd_y + 6.0,
                     text_c,
-                    "Virtual Mouse Speed",
+                    "سرعة الماوس الافتراضي",
                 );
                 let spd_pct = format!("{:.0}%", settings.virtual_mouse_sensitivity * 100.0);
                 ui.rounded(
@@ -3143,13 +3224,16 @@ impl TouchUi {
 
                 let act_y = body_y + 288.0;
                 let half_w = (cw - 10.0) * 0.5;
-                let sys_sub = format!("Active: {}", settings.control_style.label());
+                let sys_sub = format!(
+                    "النظام النشط: {}",
+                    control_style_label_ar(settings.control_style)
+                );
                 for (i, (ic, title, sub)) in [
-                    (Icon::Gamepad, "Switch Control System", sys_sub.as_str()),
+                    (Icon::Gamepad, "تبديل نظام التحكم", sys_sub.as_str()),
                     (
                         Icon::MicrosoftGrid,
-                        "Customize Controls",
-                        "Open layout & property studio",
+                        "تخصيص عناصر التحكم",
+                        "فتح محرر التخطيط والخصائص",
                     ),
                 ]
                 .into_iter()
@@ -3174,7 +3258,7 @@ impl TouchUi {
                     cx + 38.0,
                     send_y + 6.0,
                     text_c,
-                    "Send Key (Keyboard / Mouse / Action)",
+                    "إرسال إدخال (مفتاح / ماوس / إجراء)",
                 );
                 ui.text(
                     Face::Regular,
@@ -3182,7 +3266,7 @@ impl TouchUi {
                     cx + 38.0,
                     send_y + 23.0,
                     muted_c,
-                    "Fast access: open 104-key PC keyboard, mouse buttons, scroll & actions",
+                    "وصول سريع إلى لوحة مفاتيح PC ذات 104 مفاتيح وأزرار الماوس والعجلة والإجراءات",
                 );
                 ui.text(
                     Face::SemiBold,
@@ -3196,21 +3280,21 @@ impl TouchUi {
                 draw_toggle_row(
                     &mut ui,
                     body_y + 392.0,
-                    "In-Game Animations",
-                    "Animated block textures, view bobbing, FOV transitions & menu motion",
+                    "الرسوم المتحركة داخل اللعبة",
+                    "تحريك خامات الكتل واهتزاز الرؤية وانتقالات FOV وحركة القوائم",
                     Some(!settings.disable_game_animations),
                     None,
                 );
             }
             1 => {
                 // 1. Control Mode Section
-                ui.text(Face::SemiBold, 10.2, cx, body_y, muted_c, "CONTROL MODE");
+                ui.text(Face::SemiBold, 10.2, cx, body_y, muted_c, "نمط التحكم");
                 let mode_y = body_y + 18.0;
                 let half_w = (cw - 10.0) * 0.5;
                 let is_mcpe = settings.control_style == ControlStyle::Mcpe;
                 for (i, (title, sub, sel)) in [
-                    ("MCPE (Default)", "Vanilla touch controls", is_mcpe),
-                    ("GoyControl", "Custom layout & keybinds", !is_mcpe),
+                    ("MCPE (افتراضي)", "عناصر التحكم الأصلية باللمس", is_mcpe),
+                    ("GoyControl", "تخطيط مخصص وربط للمفاتيح", !is_mcpe),
                 ]
                 .into_iter()
                 .enumerate()
@@ -3258,19 +3342,19 @@ impl TouchUi {
                     cx,
                     body_y + 68.0,
                     muted_c,
-                    settings.control_style.section_title(),
+                    control_style_section_title_ar(settings.control_style),
                 );
                 let act_y = body_y + 84.0;
-                let active_preset_lbl = format!("Preset: {}", settings.preset_name);
+                let active_preset_lbl = format!("الإعداد المسبق: {}", settings.preset_name);
                 for (i, (ic, title, sub)) in [
                     (
                         Icon::MicrosoftGrid,
-                        "Customize Controls",
-                        "Open layout editor",
+                        "تخصيص عناصر التحكم",
+                        "فتح محرر التخطيط",
                     ),
                     (
                         Icon::Settings,
-                        "Control Presets",
+                        "إعدادات التحكم المسبقة",
                         active_preset_lbl.as_str(),
                     ),
                 ]
@@ -3301,7 +3385,7 @@ impl TouchUi {
                     cx,
                     body_y + 132.0,
                     muted_c,
-                    "POINTER, CAMERA & AIM",
+                    "المؤشر والكاميرا والتصويب",
                 );
                 let sens_y = body_y + 148.0;
                 ui.rounded(cx, sens_y, cw, 50.0, 11.0, card_bg);
@@ -3312,7 +3396,7 @@ impl TouchUi {
                     cx + 14.0,
                     sens_y + 6.0,
                     text_c,
-                    "Touch Look Sensitivity",
+                    "حساسية النظر باللمس",
                 );
                 let pct_txt = format!("{:.0}%", settings.sensitivity * 100.0);
                 let pill_w = 48.0;
@@ -3353,24 +3437,24 @@ impl TouchUi {
                 draw_toggle_row(
                     &mut ui,
                     body_y + 206.0,
-                    "Virtual Mouse Pointer",
-                    "Windows 11 pointer; auto-shows when MCPE controls are hidden",
+                    "مؤشر الماوس الافتراضي",
+                    "مؤشر Windows 11؛ يظهر تلقائيًا عند إخفاء عناصر تحكم MCPE",
                     Some(settings.virtual_mouse_enabled),
                     None,
                 );
                 draw_toggle_row(
                     &mut ui,
                     body_y + 260.0,
-                    "Invert Y-Axis",
-                    "Reverse vertical camera look direction",
+                    "عكس المحور الرأسي Y",
+                    "اعكس اتجاه حركة الكاميرا رأسيًا",
                     Some(settings.invert_y),
                     None,
                 );
                 draw_toggle_row(
                     &mut ui,
                     body_y + 314.0,
-                    "Split Touch (Aim & Look)",
-                    "Use center crosshair instead of tap-anywhere interaction",
+                    "فصل التصويب عن النظر",
+                    "استخدم مؤشر التصويب في المنتصف بدل التفاعل بالنقر في أي مكان",
                     Some(settings.crosshair()),
                     None,
                 );
@@ -3383,23 +3467,23 @@ impl TouchUi {
                     cx,
                     body_y,
                     muted_c,
-                    "AIMING, VIRTUAL MOUSE & GYROSCOPE",
+                    "التصويب والماوس الافتراضي والجيروسكوب",
                 );
                 let move_lbl = match settings.mode {
-                    crate::touch::Mode::Dpad => "D-Pad + Crosshair/Touch",
-                    crate::touch::Mode::Crosshair => "Joystick + Crosshair",
-                    crate::touch::Mode::Tap => "Joystick + Tap to Interact",
+                    crate::touch::Mode::Dpad => "لوحة الاتجاهات + مؤشر التصويب/اللمس",
+                    crate::touch::Mode::Crosshair => "عصا التحكم + مؤشر التصويب",
+                    crate::touch::Mode::Tap => "عصا التحكم + النقر للتفاعل",
                 };
-                let area_lbl = settings.joystick_style.move_area.label();
+                let area_lbl = joystick_area_label_ar(settings.joystick_style.move_area);
                 let gyro_spd_lbl = format!(
-                    "Tilt Multiplier ({:.0}%) — Tap left (−) or right (+)",
+                    "معامل الإمالة ({:.0}%) — انقر يسارًا (−) أو يمينًا (+)",
                     settings.gyro_sensitivity * 100.0
                 );
                 let step = 54.0;
                 draw_toggle_row(
                     &mut ui,
                     body_y + 18.0,
-                    "Movement & Aim Mode",
+                    "نمط الحركة والتصويب",
                     move_lbl,
                     None,
                     None,
@@ -3407,7 +3491,7 @@ impl TouchUi {
                 draw_toggle_row(
                     &mut ui,
                     body_y + 18.0 + step,
-                    "Joystick Active Zone",
+                    "منطقة تفعيل عصا التحكم",
                     area_lbl,
                     None,
                     None,
@@ -3415,8 +3499,8 @@ impl TouchUi {
                 draw_toggle_row(
                     &mut ui,
                     body_y + 18.0 + step * 2.0,
-                    "Virtual Mouse Pointer",
-                    "Authoritative toggle for MCPE and GoyControl menus",
+                    "مؤشر الماوس الافتراضي",
+                    "التحكم الرئيسي بمؤشر القوائم في MCPE وGoyControl",
                     Some(settings.virtual_mouse_enabled),
                     None,
                 );
@@ -3431,7 +3515,7 @@ impl TouchUi {
                     cx + 14.0,
                     spd_y + 6.0,
                     text_c,
-                    "Virtual Mouse Speed",
+                    "سرعة الماوس الافتراضي",
                 );
                 let spd_pct = format!("{:.0}%", settings.virtual_mouse_sensitivity * 100.0);
                 let spd_pill_w = 48.0;
@@ -3492,7 +3576,7 @@ impl TouchUi {
                     cx + 14.0,
                     size_y + 6.0,
                     text_c,
-                    "Pointer Size",
+                    "حجم المؤشر",
                 );
                 let size_pct = format!("{:.0}%", settings.virtual_mouse_pointer_scale * 100.0);
                 let size_pill_w = 48.0;
@@ -3552,8 +3636,8 @@ impl TouchUi {
                 draw_toggle_row(
                     &mut ui,
                     body_y + 296.0,
-                    "Gyroscope Aiming",
-                    "Tilt device for fine camera and bow aiming",
+                    "التصويب بالجيروسكوب",
+                    "أمِل الجهاز لضبط الكاميرا والتصويب بالقوس",
                     Some(settings.gyroscope),
                     None,
                 );
@@ -3567,7 +3651,7 @@ impl TouchUi {
                     cx + 14.0,
                     gyro_y + 6.0,
                     text_c,
-                    "Gyroscope Sensitivity",
+                    "حساسية الجيروسكوب",
                 );
                 let gyro_pct = format!("{:.0}%", settings.gyro_sensitivity * 100.0);
                 let gyro_pill_w = 48.0;
@@ -3626,7 +3710,7 @@ impl TouchUi {
                     cx,
                     body_y,
                     muted_c,
-                    "BUTTON SIZING, HANDEDNESS & BEHAVIOR",
+                    "حجم الأزرار وتوزيعها وسلوكها",
                 );
                 let step = 54.0;
                 let scale_y = body_y + 18.0;
@@ -3638,7 +3722,7 @@ impl TouchUi {
                     cx + 14.0,
                     scale_y + 6.0,
                     text_c,
-                    "Global Button Scale",
+                    "مقياس حجم الأزرار",
                 );
                 let sc_pct = format!("{:.0}%", settings.button_scale * 100.0);
                 let sc_pill_w = 48.0;
@@ -3691,24 +3775,24 @@ impl TouchUi {
                 draw_toggle_row(
                     &mut ui,
                     body_y + 18.0 + step,
-                    "Left-Handed Layout",
-                    "Mirror movement and action buttons horizontally",
+                    "تخطيط أعسر",
+                    "اعكس مواقع أزرار الحركة والإجراءات أفقيًا",
                     Some(settings.left_handed),
                     None,
                 );
                 draw_toggle_row(
                     &mut ui,
                     body_y + 18.0 + step * 2.0,
-                    "Toggle Sprint",
-                    "Latch sprint on tap instead of holding",
+                    "تبديل الركض",
+                    "ثبّت الركض بنقرة بدل الاستمرار بالضغط",
                     Some(settings.sprint_toggle || settings.toggle_sprint),
                     None,
                 );
                 draw_toggle_row(
                     &mut ui,
                     body_y + 18.0 + step * 3.0,
-                    "Inventory Walk Controls",
-                    "Keep movement controls active while inventory is open",
+                    "الحركة أثناء فتح الحقيبة",
+                    "أبقِ أزرار الحركة مفعّلة أثناء فتح الحقيبة",
                     Some(settings.inventory_controls),
                     None,
                 );
@@ -3721,30 +3805,30 @@ impl TouchUi {
                     cx,
                     body_y,
                     muted_c,
-                    "FEEDBACK, GAMEPLAY & SHORTCUTS",
+                    "الاهتزاز واللعب والاختصارات",
                 );
                 let step = 54.0;
                 draw_toggle_row(
                     &mut ui,
                     body_y + 18.0,
-                    "Haptic Feedback",
-                    "Vibrate on block break, damage and touch button presses",
+                    "الاهتزاز اللمسي",
+                    "اهتزاز عند تكسير الكتل أو تلقي الضرر أو لمس الأزرار",
                     Some(settings.vibrate),
                     None,
                 );
                 draw_toggle_row(
                     &mut ui,
                     body_y + 18.0 + step,
-                    "Auto-Jump",
-                    "Automatically jump when walking into 1-block ledges",
+                    "القفز التلقائي",
+                    "اقفز تلقائيًا عند مواجهة حافة بارتفاع كتلة واحدة",
                     Some(settings.auto_jump),
                     None,
                 );
                 draw_toggle_row(
                     &mut ui,
                     body_y + 18.0 + step * 2.0,
-                    "Apply Standard Menu Visibility",
-                    "Reset in-game vs in-menu visibility flags for active system",
+                    "تطبيق إعدادات الظهور الافتراضية",
+                    "إعادة ضبط ظهور عناصر النظام داخل اللعبة وفي القوائم",
                     None,
                     None,
                 );
@@ -3754,11 +3838,11 @@ impl TouchUi {
                     cx,
                     body_y + 182.0,
                     muted_c,
-                    "QUICK DESKTOP KEYS & CUSTOM INPUT",
+                    "مفاتيح سطح المكتب والإدخال المخصص",
                 );
                 let ky = body_y + 198.0;
                 let kw = (cw - 25.0) / 6.0;
-                for (i, lbl) in ["F1", "F3", "F5", "Inv", "Chat", "Keys"]
+                for (i, lbl) in ["F1", "F3", "F5", "الحقيبة", "الدردشة", "المفاتيح"]
                     .into_iter()
                     .enumerate()
                 {
@@ -3783,7 +3867,7 @@ impl TouchUi {
                     cx + 38.0,
                     send_y + 5.0,
                     text_c,
-                    "Send Custom Input (Keyboard / Mouse / Action)",
+                    "إرسال إدخال مخصص (لوحة مفاتيح / ماوس / إجراء)",
                 );
                 ui.text(
                     Face::Regular,
@@ -3791,7 +3875,7 @@ impl TouchUi {
                     cx + 38.0,
                     send_y + 21.0,
                     muted_c,
-                    "Open 104-key PC keyboard, mouse buttons, scroll wheel & actions",
+                    "فتح لوحة مفاتيح PC ذات 104 مفاتيح وأزرار الماوس وعجلة التمرير والإجراءات",
                 );
                 ui.text(
                     Face::SemiBold,
@@ -3818,7 +3902,7 @@ impl TouchUi {
                     10.8,
                     [cx, sys_y, half, 38.0],
                     danger_c,
-                    "Force Kill",
+                    "إنهاء بالقوة",
                 );
                 ui.rounded(cx + half + 10.0, sys_y, half, 38.0, 10.0, card_bg);
                 ui.border(cx + half + 10.0, sys_y, half, 38.0, 10.0, border_c);
@@ -3827,7 +3911,7 @@ impl TouchUi {
                     10.8,
                     [cx + half + 10.0, sys_y, half, 38.0],
                     text_c,
-                    "Open Logs",
+                    "فتح السجلات",
                 );
             }
         }
@@ -3861,7 +3945,10 @@ impl TouchUi {
                 mdy + 10.0,
                 (mdw - 104.0).max(120.0),
                 text_c,
-                &format!("{} — Control Presets", settings.control_style.label()),
+                &format!(
+                    "إعدادات التحكم — {}",
+                    control_style_label_ar(settings.control_style)
+                ),
             );
             ui.text_clipped(
                 Face::Regular,
@@ -3871,14 +3958,14 @@ impl TouchUi {
                 (mdw - 104.0).max(120.0),
                 muted_c,
                 &format!(
-                    "Independent presets stored in controls/{}/",
+                    "إعدادات مستقلة محفوظة في controls/{}/",
                     settings.control_style.storage_subdir()
                 ),
             );
             let back_r = [mdx + mdw - 78.0, mdy + 10.0, 64.0, 28.0];
             ui.rounded(back_r[0], back_r[1], back_r[2], back_r[3], 6.0, card_bg);
             ui.stroke_rounded(back_r[0], back_r[1], back_r[2], back_r[3], 6.0, 2.0, border_c);
-            ui.centered_fit(Face::SemiBold, 10.5, back_r, text_c, "Back");
+            ui.centered_fit(Face::SemiBold, 10.5, back_r, text_c, "رجوع");
 
             let list_y = mdy + 52.0;
             let row_h = 52.0;
@@ -3931,7 +4018,7 @@ impl TouchUi {
                     ui.rounded(rx + 3.5, rcy + 3.5, 7.0, 7.0, 3.5, accent_hi);
                 }
                 let title = if preset.is_default {
-                    format!("{} (Protected Default)", preset.name)
+                    format!("{} (الافتراضي المحمي)", preset.name)
                 } else {
                     preset.name.clone()
                 };
@@ -3983,7 +4070,7 @@ impl TouchUi {
                     10.5,
                     [copy_r[0] + 24.0, copy_r[1], copy_r[2] - 28.0, copy_r[3]],
                     text_c,
-                    "Copy",
+                    "نسخ",
                 );
             }
         }
@@ -4004,9 +4091,9 @@ impl TouchUi {
                 mdy + 10.0,
                 text_c,
                 if dlg.is_copy {
-                    "Copy Preset Layout — Enter Name & Description"
+                    "نسخ تخطيط — أدخل الاسم والوصف"
                 } else {
-                    "Edit Preset Name & Description"
+                    "تعديل اسم الإعداد ووصفه"
                 },
             );
             let cancel_r = [mdx + mdw - 76.0, mdy + 10.0, 64.0, 26.0];
@@ -4026,7 +4113,7 @@ impl TouchUi {
                 8.0,
                 border_c,
             );
-            ui.centered_fit(Face::SemiBold, 10.0, cancel_r, text_c, "Cancel");
+            ui.centered_fit(Face::SemiBold, 10.0, cancel_r, text_c, "إلغاء");
 
             let name_r = [mdx + 14.0, mdy + 42.0, (mdw - 36.0) * 0.45, 48.0];
             let desc_r = [
@@ -4040,9 +4127,9 @@ impl TouchUi {
                 name_r[1],
                 name_r[2],
                 name_r[3],
-                "PRESET NAME",
+                "اسم الإعداد",
                 dlg.name_input.as_str(),
-                "Tap to type",
+                "المس للكتابة",
                 !dlg.editing_desc,
             );
             ui.text_field(
@@ -4050,9 +4137,9 @@ impl TouchUi {
                 desc_r[1],
                 desc_r[2],
                 desc_r[3],
-                "DESCRIPTION",
+                "الوصف",
                 dlg.desc_input.as_str(),
-                "Tap to type",
+                "المس للكتابة",
                 dlg.editing_desc,
             );
 
@@ -4060,7 +4147,7 @@ impl TouchUi {
                 mdx + 14.0,
                 mdy + 104.0,
                 mdw - 28.0,
-                "Tap a field to type; press Enter to close keyboard, then tap Save below.",
+                "المس أحد الحقول للكتابة، ثم اضغط Enter لإغلاق لوحة المفاتيح واحفظ أدناه.",
                 muted_c,
             );
 
@@ -4073,9 +4160,9 @@ impl TouchUi {
                 save_r,
                 accent_fg,
                 if dlg.is_copy {
-                    "Create Independent Preset Copy"
+                    "إنشاء نسخة مستقلة من الإعداد"
                 } else {
-                    "Save Preset Details"
+                    "حفظ تفاصيل الإعداد"
                 },
             );
             if dlg.confirm_replace_open {
@@ -4092,7 +4179,7 @@ impl TouchUi {
                     cdx + 18.0,
                     cdy + 16.0,
                     text_c,
-                    "Replace Existing Control Preset?",
+                    "استبدال إعداد التحكم الحالي؟",
                 );
                 ui.text_clipped(
                     Face::Regular,
@@ -4101,7 +4188,7 @@ impl TouchUi {
                     cdy + 44.0,
                     cdw - 36.0,
                     muted_c,
-                    &format!("A control preset named '{}' already exists.", dlg.name_input.trim()),
+                    &format!("يوجد إعداد تحكم بالاسم '{}' بالفعل.", dlg.name_input.trim()),
                 );
                 ui.text_clipped(
                     Face::Regular,
@@ -4110,17 +4197,17 @@ impl TouchUi {
                     cdy + 66.0,
                     cdw - 36.0,
                     muted_c,
-                    "Duplicate preset names are not allowed. Save to replace the current one?",
+                    "لا يمكن تكرار أسماء الإعدادات. هل تريد الحفظ والاستبدال؟",
                 );
                 let bw = (cdw - 44.0) * 0.5;
                 let by = cdy + cdh - 58.0;
                 let save_r = [cdx + 18.0, by, bw, 44.0];
                 let cancel_r = [cdx + 26.0 + bw, by, bw, 44.0];
                 ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, accent);
-                ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "Save");
+                ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "حفظ");
                 ui.rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, card_bg);
                 ui.stroke_rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, 2.0, border_c);
-                ui.centered_fit(Face::SemiBold, 11.5, cancel_r, text_c, "Cancel");
+                ui.centered_fit(Face::SemiBold, 11.5, cancel_r, text_c, "إلغاء");
             }
         }
 
@@ -4151,7 +4238,7 @@ fn push_undo_snapshot(ed: &mut crate::touch::Editor, current: &crate::touch::Set
 
 fn duplicate_selected_editor_button(ed: &mut crate::touch::Editor, tc: &mut crate::touch::TouchControls) {
     if tc.settings.custom_buttons.len() >= 32 {
-        ed.status_msg = Some("Maximum of 32 custom buttons reached.".into());
+        ed.status_msg = Some("وصلت إلى الحد الأقصى: 32 زرًا مخصصًا.".into());
         return;
     }
     if let Some(idx) = ed.selected_custom {
@@ -4168,7 +4255,7 @@ fn duplicate_selected_editor_button(ed: &mut crate::touch::Editor, tc: &mut crat
             ed.selected_custom = Some(new_idx);
             ed.selected = None;
             let _ = tc.settings.save();
-            ed.status_msg = Some(format!("Copied button '{lbl}'."));
+            ed.status_msg = Some(format!("تم نسخ الزر '{lbl}'."));
         }
     } else if let Some(ctrl) = ed.selected {
         if ctrl != crate::touch::Control::Move {
@@ -4201,7 +4288,7 @@ fn duplicate_selected_editor_button(ed: &mut crate::touch::Editor, tc: &mut crat
             ed.selected_custom = Some(new_idx);
             ed.selected = None;
             let _ = tc.settings.save();
-            ed.status_msg = Some(format!("Copied '{lbl}' as a custom button."));
+            ed.status_msg = Some(format!("تم نسخ '{lbl}' كزر مخصص."));
         }
     }
 }
@@ -4219,37 +4306,37 @@ fn clamp_editor_custom_selection(ed: &mut crate::touch::Editor, settings: &crate
 
 fn shape_name(shape: u8) -> &'static str {
     match shape {
-        1 => "Square (Sharp)",
-        2 => "Round / Circle",
-        3 => "Cut Octagon",
-        4 => "Diamond",
-        5 => "Hexagon",
-        6 => "Triangle",
-        _ => "Rounded",
+        1 => "مربع (حواف حادة)",
+        2 => "دائري",
+        3 => "مثمن مقطوع",
+        4 => "مُعين",
+        5 => "سداسي",
+        6 => "مثلث",
+        _ => "مستدير",
     }
 }
 
 pub fn control_icon_from_id(icon_id: u8) -> Option<(crate::ui_theme::Icon, &'static str)> {
     use crate::ui_theme::Icon;
     match icon_id {
-        1 => Some((Icon::Crosshair, "Crosshair")),
-        2 => Some((Icon::Gamepad, "Gamepad")),
-        3 => Some((Icon::Play, "Attack")),
-        4 => Some((Icon::Pause, "Pause")),
-        5 => Some((Icon::Settings, "Settings")),
-        6 => Some((Icon::Search, "Zoom")),
-        7 => Some((Icon::Check, "Confirm")),
-        8 => Some((Icon::Monitor, "Camera")),
-        9 => Some((Icon::Flask, "Use/Potion")),
-        10 => Some((Icon::Terminal, "Debug/Cmd")),
-        11 => Some((Icon::MicrosoftGrid, "Inventory")),
-        12 => Some((Icon::Share, "Swap/Drop")),
+        1 => Some((Icon::Crosshair, "مؤشر التصويب")),
+        2 => Some((Icon::Gamepad, "وحدة التحكم")),
+        3 => Some((Icon::Play, "هجوم")),
+        4 => Some((Icon::Pause, "إيقاف مؤقت")),
+        5 => Some((Icon::Settings, "الإعدادات")),
+        6 => Some((Icon::Search, "تكبير")),
+        7 => Some((Icon::Check, "تأكيد")),
+        8 => Some((Icon::Monitor, "الكاميرا")),
+        9 => Some((Icon::Flask, "استخدام / جرعة")),
+        10 => Some((Icon::Terminal, "تصحيح / أمر")),
+        11 => Some((Icon::MicrosoftGrid, "الحقيبة")),
+        12 => Some((Icon::Share, "تبديل / إسقاط")),
         _ => None,
     }
 }
 
 pub fn control_icon_label(icon_id: u8) -> &'static str {
-    control_icon_from_id(icon_id).map_or("Text Only", |(_, name)| name)
+    control_icon_from_id(icon_id).map_or("نص فقط", |(_, name)| name)
 }
 
 fn draw_button_icon_and_label(
@@ -4702,8 +4789,8 @@ pub fn draw_hud_editor(
                 zy + 8.0,
                 accent,
                 &format!(
-                    "Joystick Active Zone: {}",
-                    tc.settings.joystick_style.move_area.label()
+                    "منطقة تفعيل عصا التحكم: {}",
+                    joystick_area_label_ar(tc.settings.joystick_style.move_area)
                 ),
             );
         }
@@ -4808,7 +4895,7 @@ pub fn draw_hud_editor(
                 9.5,
                 hr,
                 color::hex(0xFBBF24, 255),
-                "HIDDEN",
+                "مخفي",
             );
         }
         if is_sel {
@@ -4866,7 +4953,7 @@ pub fn draw_hud_editor(
         }
 
         if is_sel {
-            selected_rect_and_title = Some(([rx, ry, rw, rh], format!("Button: {label}")));
+            selected_rect_and_title = Some(([rx, ry, rw, rh], format!("الزر: {label}")));
         }
     }
 
@@ -4898,7 +4985,7 @@ pub fn draw_hud_editor(
             ui.rounded(hx, hy, hw, hh, 3.0, accent);
             ui.border(hx, hy, hw, hh, 3.0, accent_fg);
         }
-        let tag = format!("{sel_name} (Drag corners/edges to resize)");
+        let tag = format!("{sel_name} (اسحب الزوايا أو الحواف لتغيير الحجم)");
         let tw = (ui.measure(Face::SemiBold, 10.8, &tag) + 16.0).min(w - 16.0);
         let tx = (rx + (rw - tw) * 0.5).clamp(8.0, (w - tw - 8.0).max(8.0));
         let ty = if ry > 28.0 {
@@ -4959,23 +5046,23 @@ pub fn draw_hud_editor(
         let can_copy = ed.selected_custom.is_some()
             || (ed.selected.is_some() && ed.selected != Some(Control::Move));
         let grid_lbl = if tc.settings.snap_to_grid {
-            "Grid: ON"
+            "الشبكة: مفعّلة"
         } else {
-            "Grid"
+            "الشبكة"
         };
         let items: [(Option<Icon>, &str, f32, bool, bool); 7] = [
             (Some(Icon::Undo), "", 38.0, !ed.undo_stack.is_empty(), false),
             (Some(Icon::Redo), "", 38.0, !ed.redo_stack.is_empty(), false),
-            (Some(Icon::Gear), "Props", 68.0, true, ed.props_open),
+            (Some(Icon::Gear), "الخصائص", 68.0, true, ed.props_open),
             (Some(Icon::Crosshair), grid_lbl, 74.0, true, tc.settings.snap_to_grid),
-            (Some(Icon::Plus), "Add", 58.0, true, false),
-            (Some(Icon::Plus), "Copy", 60.0, can_copy, false),
-            (Some(Icon::Check), "Save", 64.0, true, true),
+            (Some(Icon::Plus), "إضافة", 58.0, true, false),
+            (Some(Icon::Plus), "نسخ", 60.0, can_copy, false),
+            (Some(Icon::Check), "حفظ", 64.0, true, true),
         ];
         let mut ix = pod_x + 50.0;
         for (ic, lbl, iw, enabled, hi) in items {
             let r = [ix, pod_y + 5.0, iw, 38.0];
-            let bg = if lbl == "Save" {
+            let bg = if lbl == "حفظ" {
                 accent
             } else if hi {
                 accent_soft
@@ -4989,13 +5076,13 @@ pub fn draw_hud_editor(
                 r[2],
                 r[3],
                 7.0,
-                if hi || lbl == "Save" {
+                if hi || lbl == "حفظ" {
                     accent
                 } else {
                     border_c
                 },
             );
-            let fg = if lbl == "Save" {
+            let fg = if lbl == "حفظ" {
                 accent_fg
             } else if !enabled {
                 color::hex(0x5E5875, 200)
@@ -5051,7 +5138,7 @@ pub fn draw_hud_editor(
             dx + 18.0,
             dy + 16.0,
             text_c,
-            "Unsaved Layout Changes",
+            "تغييرات غير محفوظة على التخطيط",
         );
         ui.text(
             Face::Regular,
@@ -5059,7 +5146,7 @@ pub fn draw_hud_editor(
             dx + 18.0,
             dy + 42.0,
             muted_c,
-            "You have modified your control layout in this session.",
+            "لقد عدّلت تخطيط عناصر التحكم خلال هذه الجلسة.",
         );
         ui.text(
             Face::Regular,
@@ -5067,17 +5154,17 @@ pub fn draw_hud_editor(
             dx + 18.0,
             dy + 60.0,
             muted_c,
-            "Save your changes before leaving, or go back without saving?",
+            "هل تريد حفظ التغييرات قبل المغادرة أم الرجوع دون حفظ؟",
         );
         let bw = (dw - 44.0) * 0.5;
         let by = dy + dh - 50.0;
         let save_r = [dx + 18.0, by, bw, 36.0];
         let back_r = [dx + 26.0 + bw, by, bw, 36.0];
         ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 10.0, accent);
-        ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "Save");
+        ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "حفظ");
         ui.rounded(back_r[0], back_r[1], back_r[2], back_r[3], 10.0, bg_hi);
         ui.border(back_r[0], back_r[1], back_r[2], back_r[3], 10.0, danger_c);
-        ui.centered_fit(Face::SemiBold, 11.5, back_r, danger_c, "Back");
+        ui.centered_fit(Face::SemiBold, 11.5, back_r, danger_c, "رجوع");
         ui.finish();
         return;
     }
@@ -5125,8 +5212,8 @@ pub fn draw_hud_editor(
         let is_mcpe_mode = tc.settings.control_style == ControlStyle::Mcpe;
         let (header_txt, sub_txt) = if is_joystick {
             (
-                "Joystick & Analog Base Inspector".to_owned(),
-                "Customize stick knob, analog base ring, active zone & visibility",
+                "محرر عصا التحكم والقاعدة التناظرية".to_owned(),
+                "تخصيص مقبض العصا وحلقة القاعدة والمنطقة النشطة والظهور",
             )
         } else if let Some(idx) = ed.selected_custom {
             let lbl = tc
@@ -5134,27 +5221,27 @@ pub fn draw_hud_editor(
                 .custom_buttons
                 .get(idx)
                 .map(|b| b.label())
-                .unwrap_or_else(|| "Button".into());
+                .unwrap_or_else(|| "زر".into());
             if is_mcpe_mode {
                 (
-                    format!("MCPE Custom Button — {lbl}"),
-                    "Exclusive Binding (Keyboard OR Mouse) • Icon, style & geometry",
+                    format!("زر MCPE مخصص — {lbl}"),
+                    "ربط حصري (لوحة المفاتيح أو الماوس) • الأيقونة والنمط والهندسة",
                 )
             } else {
                 (
-                    format!("GoyControl Button — {lbl}"),
-                    "Customize visual style, icon badge, geometry, stroke & events",
+                    format!("زر GoyControl — {lbl}"),
+                    "تخصيص المظهر وشارة الأيقونة والهندسة والحدود والأحداث",
                 )
             }
         } else if let Some(c) = ed.selected {
             (
-                format!("MCPE Component — {}", c.name()),
-                "Customize style, icon, opacity, shape, stroke & visibility",
+                format!("مكوّن MCPE — {}", touch_control_label_ar(c)),
+                "تخصيص النمط والأيقونة والشفافية والشكل والحدود والظهور",
             )
         } else {
             (
-                "Component Properties".to_owned(),
-                "Configure control appearance & behavior",
+                "خصائص المكوّن".to_owned(),
+                "ضبط مظهر عناصر التحكم وسلوكها",
             )
         };
         let cur_pl = if let Some(idx) = ed.selected_custom {
@@ -5243,7 +5330,7 @@ pub fn draw_hud_editor(
                 color::with_alpha(st_cyan, 0.20),
             );
             ui.stroke_rounded(copy_r[0], copy_r[1], copy_r[2], copy_r[3], 6.0, 2.0, st_cyan);
-            ui.centered_fit(Face::SemiBold, 10.0, copy_r, st_cyan, "Copy");
+            ui.centered_fit(Face::SemiBold, 10.0, copy_r, st_cyan, "نسخ");
         }
 
         if is_joystick || ed.selected_custom.is_some() {
@@ -5276,7 +5363,7 @@ pub fn draw_hud_editor(
             close_r[0], close_r[1], close_r[2], close_r[3], 7.0, st_cyan,
         );
         ui.icon(Icon::Check, close_r[0] + 6.0, close_r[1] + (close_r[3] - 11.0) * 0.5, 11.0, st_cyan_fg);
-        ui.centered_fit(Face::SemiBold, 10.2, [close_r[0] + 15.0, close_r[1], close_r[2] - 17.0, close_r[3]], st_cyan_fg, "Done");
+        ui.centered_fit(Face::SemiBold, 10.2, [close_r[0] + 15.0, close_r[1], close_r[2] - 17.0, close_r[3]], st_cyan_fg, "تم");
 
         // Full-Width M3 Workspace Area (single clean top segmented tab bar, no duplicate left rail)
         let wx = dx + 14.0;
@@ -5288,12 +5375,12 @@ pub fn draw_hud_editor(
         ui.rounded(wx, tab_y - 2.0, ww, 28.0, 6.0, st_inner);
         ui.stroke_rounded(wx, tab_y - 2.0, ww, 28.0, 6.0, 2.0, st_border);
         let tab_labels = if is_joystick {
-            ["1. Stick & Style", "2. Analog Base", "3. Zone & Visibility"]
+            ["1. العصا والنمط", "2. القاعدة التناظرية", "3. المنطقة والظهور"]
         } else {
             [
-                "1. Style & Colors",
-                "2. Shape & Stroke",
-                "3. Events & Behavior",
+                "1. النمط والألوان",
+                "2. الشكل والحدود",
+                "3. الأحداث والسلوك",
             ]
         };
         for (ti, t_lbl) in tab_labels.into_iter().enumerate() {
@@ -5334,7 +5421,7 @@ pub fn draw_hud_editor(
                         wx + 12.0,
                         body_y + 3.0,
                         st_text,
-                        "STICK KNOB DIMENSIONS & STROKE",
+                        "أبعاد مقبض العصا والحدود",
                     );
                     let st_pill_w = 216.0f32.min(ww * 0.46);
                     let st_pill_r = [wx + ww - st_pill_w - 12.0, body_y - 2.0, st_pill_w, 24.0];
@@ -5357,9 +5444,9 @@ pub fn draw_hud_editor(
                     let st_lbl = if tc.settings.control_style == ControlStyle::GoyControl
                         || p_move.use_goy_style
                     {
-                        "● Style: Custom GoyControl Stick  v"
+                        "● النمط: عصا GoyControl مخصصة  v"
                     } else {
-                        "● Style: Default MCPE Stick  v"
+                        "● النمط: عصا MCPE الافتراضية  v"
                     };
                     ui.centered_fit(Face::SemiBold, 10.0, st_pill_r, st_cyan, st_lbl);
 
@@ -5368,15 +5455,15 @@ pub fn draw_hud_editor(
                     let card_h = 74.0;
                     for (i, (txt, frac)) in [
                         (
-                            format!("Stick Size|{:.0}%", js.stick_size * 100.0),
+                            format!("حجم العصا|{:.0}%", js.stick_size * 100.0),
                             (js.stick_size - 0.20) / 0.65,
                         ),
                         (
-                            format!("Stick Alpha|{:.0}%", js.stick_opacity * 100.0),
+                            format!("شفافية العصا|{:.0}%", js.stick_opacity * 100.0),
                             js.stick_opacity.clamp(0.0, 1.0),
                         ),
                         (
-                            format!("Stick Stroke|{:.1}dp", js.stick_stroke),
+                            format!("حد العصا|{:.1}dp", js.stick_stroke),
                             js.stick_stroke / 8.0,
                         ),
                     ]
@@ -5448,7 +5535,7 @@ pub fn draw_hud_editor(
                         wx + 22.0,
                         sw_y + 6.0,
                         st_muted,
-                        "STICK COLOR",
+                        "لون العصا",
                     );
                     let sw_d = 20.0;
                     let sw_row_y = sw_y + sw_card_h - sw_d - 7.0;
@@ -5488,7 +5575,7 @@ pub fn draw_hud_editor(
                         8.8,
                         act_r,
                         st_text,
-                        "● Cycle Stick Stroke Col",
+                        "● تغيير لون حدود العصا",
                     );
                 }
                 1 => {
@@ -5499,7 +5586,7 @@ pub fn draw_hud_editor(
                         wx + 12.0,
                         body_y + 3.0,
                         st_text,
-                        "ANALOG BASE RING GEOMETRY & INPUT MODE",
+                        "هندسة حلقة القاعدة التناظرية ونمط الإدخال",
                     );
                     let mode_pill_w = 186.0f32.min(ww * 0.42);
                     let mode_pill_r = [
@@ -5525,9 +5612,9 @@ pub fn draw_hud_editor(
                         st_cyan,
                     );
                     let mode_txt = if tc.settings.mode == crate::touch::Mode::Dpad {
-                        "● Mode: D-Pad  v"
+                        "● النمط: لوحة الاتجاهات  v"
                     } else {
-                        "● Mode: Analog Stick  v"
+                        "● النمط: عصا تناظرية  v"
                     };
                     ui.centered_fit(Face::SemiBold, 8.8, mode_pill_r, st_cyan, mode_txt);
 
@@ -5535,15 +5622,15 @@ pub fn draw_hud_editor(
                     let card_h = 74.0;
                     for (i, (txt, frac)) in [
                         (
-                            format!("Base Alpha|{:.0}%", js.base_opacity * 100.0),
+                            format!("شفافية القاعدة|{:.0}%", js.base_opacity * 100.0),
                             js.base_opacity.clamp(0.0, 1.0),
                         ),
                         (
-                            format!("Base Stroke|{:.1}dp", js.base_stroke),
+                            format!("حد القاعدة|{:.1}dp", js.base_stroke),
                             js.base_stroke / 8.0,
                         ),
                         (
-                            format!("Base Round|{:.0}", js.base_roundness),
+                            format!("استدارة القاعدة|{:.0}", js.base_roundness),
                             js.base_roundness / 50.0,
                         ),
                     ]
@@ -5600,7 +5687,7 @@ pub fn draw_hud_editor(
                         wx + 22.0,
                         sw_y + 6.0,
                         st_muted,
-                        "BASE COLOR",
+                        "لون القاعدة",
                     );
                     let sw_d = 20.0;
                     let sw_row_y = sw_y + sw_card_h - sw_d - 7.0;
@@ -5640,7 +5727,7 @@ pub fn draw_hud_editor(
                         8.8,
                         act_r,
                         st_text,
-                        "● Cycle Base Stroke Col",
+                        "● تغيير لون حدود القاعدة",
                     );
                 }
                 _ => {
@@ -5651,11 +5738,12 @@ pub fn draw_hud_editor(
                         wx + 12.0,
                         body_y + 3.0,
                         st_text,
-                        "ACTIVE TOUCH ZONE & VISIBILITY RULES",
+                        "منطقة اللمس النشطة وقواعد الظهور",
                     );
                     let area_y = body_y + 26.0;
                     let hw = (ww - 24.0 - 8.0) * 0.5;
-                    let area_txt = format!("Active Zone: {}", js.move_area.label());
+                    let area_txt =
+                        format!("منطقة التفعيل: {}", joystick_area_label_ar(js.move_area));
                     ui.rounded(wx + 12.0, area_y, hw, 38.0, 11.0, st_card);
                     ui.border(wx + 12.0, area_y, hw, 38.0, 11.0, st_cyan);
                     ui.centered_fit(
@@ -5665,7 +5753,7 @@ pub fn draw_hud_editor(
                         st_text,
                         &area_txt,
                     );
-                    let sz_txt = format!("Joystick Footprint|{:.0}%", p_move.size * 100.0);
+                    let sz_txt = format!("مساحة عصا التحكم|{:.0}%", p_move.size * 100.0);
                     let sz_x = wx + 12.0 + hw + 8.0;
                     draw_m3_stepper_cell(
                         &mut ui,
@@ -5710,7 +5798,7 @@ pub fn draw_hud_editor(
                         y6 + 8.0,
                         18.0,
                         p_move.visible_in_game,
-                        "In Game",
+                        "داخل اللعبة",
                     );
 
                     let vm_x = wx + 12.0 + col4_w + 4.0;
@@ -5743,7 +5831,7 @@ pub fn draw_hud_editor(
                         y6 + 8.0,
                         18.0,
                         p_move.visible_in_menu,
-                        "In Menu",
+                        "في القائمة",
                     );
 
                     let pv_x = wx + 12.0 + (col4_w + 4.0) * 2.0;
@@ -5754,7 +5842,7 @@ pub fn draw_hud_editor(
                         9.2,
                         [pv_x + 4.0, y6, col4_w - 8.0, 34.0],
                         st_cyan,
-                        "Preset Vis All",
+                        "إظهار الكل",
                     );
 
                     let del_jx = wx + 12.0 + (col4_w + 4.0) * 3.0;
@@ -5772,7 +5860,7 @@ pub fn draw_hud_editor(
                         9.4,
                         [del_jx + 4.0, y6, col4_w - 8.0, 34.0],
                         danger_c,
-                        "Delete Joystick",
+                        "حذف العصا",
                     );
                 }
             }
@@ -5810,7 +5898,7 @@ pub fn draw_hud_editor(
                         wx + 12.0,
                         body_y + 2.0,
                         st_text,
-                        "BUTTON STYLE, ICON BADGE & OPACITY",
+                        "نمط الزر وشارة الأيقونة والشفافية",
                     );
                     let is_goy =
                         tc.settings.control_style == ControlStyle::GoyControl || p.use_goy_style;
@@ -5833,9 +5921,9 @@ pub fn draw_hud_editor(
                         st_cyan,
                     );
                     let st_lbl = if is_goy {
-                        "● Style: Static (GoyControl)  v"
+                        "● النمط: ثابت (GoyControl)  v"
                     } else {
-                        "● Style: Default (MCPE)  v"
+                        "● النمط: افتراضي (MCPE)  v"
                     };
                     ui.centered_fit(Face::SemiBold, 10.0, st_pill_r, st_cyan, st_lbl);
 
@@ -5845,7 +5933,7 @@ pub fn draw_hud_editor(
                     draw_m3_stepper_cell(
                         &mut ui,
                         [wx + 12.0, cards_y, cw3, card_h],
-                        &format!("Opacity|{:.0}%", p.opacity * 100.0),
+                        &format!("الشفافية|{:.0}%", p.opacity * 100.0),
                         p.opacity.clamp(0.0, 1.0),
                         st_cyan,
                         st_cyan_soft,
@@ -5856,7 +5944,7 @@ pub fn draw_hud_editor(
                     draw_m3_selector_cell(
                         &mut ui,
                         [wx + 12.0 + (cw3 + 8.0), cards_y, cw3, card_h],
-                        "Icon Badge",
+                        "شارة الأيقونة",
                         icon_lbl,
                         st_cyan,
                         st_cyan_soft,
@@ -5867,7 +5955,7 @@ pub fn draw_hud_editor(
                     draw_m3_selector_cell(
                         &mut ui,
                         [wx + 12.0 + (cw3 + 8.0) * 2.0, cards_y, cw3, card_h],
-                        if ed.editing_button_label { "Typing Name..." } else { "Button Name (Edit)" },
+                        if ed.editing_button_label { "جارٍ كتابة الاسم..." } else { "اسم الزر (تعديل)" },
                         &cur_hint,
                         st_cyan,
                         st_cyan_soft,
@@ -5927,7 +6015,7 @@ pub fn draw_hud_editor(
                         wx + 22.0,
                         sw_y + 5.0,
                         st_muted,
-                        "BUTTON COLOR",
+                        "لون الزر",
                     );
                     let sw_d = 20.0;
                     let sw_row_y = sw_y + sw_card_h - sw_d - 7.0;
@@ -5967,7 +6055,7 @@ pub fn draw_hud_editor(
                         1.3,
                         p.on_click_stroke_color,
                     );
-                    ui.centered_fit(Face::SemiBold, 10.0, clk_r, st_text, "onClick Col (Cycle)");
+                    ui.centered_fit(Face::SemiBold, 10.0, clk_r, st_text, "لون النقر (تغيير)");
                     ui.rounded(
                         tog_r[0],
                         tog_r[1],
@@ -5985,7 +6073,7 @@ pub fn draw_hud_editor(
                         1.3,
                         p.on_toggle_stroke_color,
                     );
-                    ui.centered_fit(Face::SemiBold, 10.0, tog_r, st_text, "onToggle Col (Cycle)");
+                    ui.centered_fit(Face::SemiBold, 10.0, tog_r, st_text, "لون التبديل (تغيير)");
                 }
                 1 => {
                     // Button Tab 1: Shape, Stroke, Roundness & Aspect Ratios + Live Preview + Stroke Color Swatches
@@ -5995,7 +6083,7 @@ pub fn draw_hud_editor(
                         wx + 12.0,
                         body_y + 2.0,
                         st_text,
-                        "SHAPE GEOMETRY, STROKE & ASPECT RATIO",
+                        "هندسة الشكل والحدود ونسبة الأبعاد",
                     );
                     let sh_pill_w = 192.0f32.min(ww * 0.44);
                     let sh_pill_r = [wx + ww - sh_pill_w - 12.0, body_y - 2.0, sh_pill_w, 24.0];
@@ -6020,19 +6108,19 @@ pub fn draw_hud_editor(
                         10.0,
                         sh_pill_r,
                         st_cyan,
-                        &format!("● Shape: {}  v", shape_name(p.shape)),
+                        &format!("● الشكل: {}  v", shape_name(p.shape)),
                     );
 
                     let cards_y = body_y + 28.0;
                     let card_h = 35.0;
                     for (i, (txt, frac)) in [
                         (
-                            format!("Stroke|{:.1}dp", p.stroke_size),
+                            format!("الحد|{:.1}dp", p.stroke_size),
                             p.stroke_size / 8.0,
                         ),
-                        (format!("Roundness|{:.0}", p.roundness), p.roundness / 50.0),
+                        (format!("الاستدارة|{:.0}", p.roundness), p.roundness / 50.0),
                         (
-                            format!("Shadow|{:.1}dp", p.shadow_size),
+                            format!("الظل|{:.1}dp", p.shadow_size),
                             p.shadow_size / 12.0,
                         ),
                     ]
@@ -6055,15 +6143,15 @@ pub fn draw_hud_editor(
                     let row2_y = cards_y + 39.0;
                     for (i, (txt, frac)) in [
                         (
-                            format!("Scale|{:.0}%", p.size * 100.0),
+                            format!("الحجم|{:.0}%", p.size * 100.0),
                             (p.size - 0.05) / 0.39,
                         ),
                         (
-                            format!("Width|{:.0}%", p.width_ratio * 100.0),
+                            format!("العرض|{:.0}%", p.width_ratio * 100.0),
                             (p.width_ratio - 0.50) / 1.50,
                         ),
                         (
-                            format!("Height|{:.0}%", p.height_ratio * 100.0),
+                            format!("الارتفاع|{:.0}%", p.height_ratio * 100.0),
                             (p.height_ratio - 0.50) / 1.50,
                         ),
                     ]
@@ -6135,7 +6223,7 @@ pub fn draw_hud_editor(
                         wx + 22.0,
                         sw_y + 5.0,
                         st_muted,
-                        "STROKE COLOR",
+                        "لون الحدود",
                     );
                     let sw_d = 20.0;
                     let sw_row_y = sw_y + sw_card_h - sw_d - 7.0;
@@ -6162,7 +6250,7 @@ pub fn draw_hud_editor(
                     ];
                     ui.rounded(act_r[0], act_r[1], act_r[2], act_r[3], 10.0, st_inner);
                     ui.stroke_rounded(act_r[0], act_r[1], act_r[2], act_r[3], 6.0, 2.0, st_cyan);
-                    ui.centered_fit(Face::SemiBold, 10.0, act_r, st_text, "Reset Shape & Scale");
+                    ui.centered_fit(Face::SemiBold, 10.0, act_r, st_text, "إعادة ضبط الشكل والحجم");
                 }
                 _ => {
                     // Button Tab 2: Events, Behavior Toggles & Visibility Checkboxes
@@ -6176,24 +6264,24 @@ pub fn draw_hud_editor(
                         let is_ms = CustomButton::is_mouse_binding(cur_tok);
                         let kb_lbl = if is_kb {
                             format!(
-                                "Active: {}",
-                                crate::touch::custom::friendly_token_name(cur_tok)
+                                "نشط: {}",
+                                touch_binding_label_ar(cur_tok)
                             )
                         } else {
-                            "Inactive (Cleared)".to_owned()
+                            "غير نشط (تم المسح)".to_owned()
                         };
                         let ms_lbl = if is_ms {
                             format!(
-                                "Active: {}",
-                                crate::touch::custom::friendly_token_name(cur_tok)
+                                "نشط: {}",
+                                touch_binding_label_ar(cur_tok)
                             )
                         } else {
-                            "Inactive (Cleared)".to_owned()
+                            "غير نشط (تم المسح)".to_owned()
                         };
                         let half_w = (ww - 24.0 - 8.0) * 0.5;
                         for (ci, (title, status, active)) in [
-                            ("KEYBOARD BINDING (EXCLUSIVE)", kb_lbl.as_str(), is_kb),
-                            ("MOUSE / ACTION BINDING (EXCLUSIVE)", ms_lbl.as_str(), is_ms),
+                            ("ربط لوحة المفاتيح (حصري)", kb_lbl.as_str(), is_kb),
+                            ("ربط الماوس / الإجراء (حصري)", ms_lbl.as_str(), is_ms),
                         ]
                         .into_iter()
                         .enumerate()
@@ -6240,16 +6328,14 @@ pub fn draw_hud_editor(
                                     .custom_buttons
                                     .get(idx)
                                     .map(|b| {
-                                        crate::touch::custom::friendly_token_name(
-                                            b.event_slot(slot),
-                                        )
+                                        touch_binding_label_ar(b.event_slot(slot))
                                     })
                                     .unwrap_or_else(|| "Unassigned".into())
                             } else if let Some(c) = ed.selected {
                                 if slot == 0 {
-                                    c.name().to_owned()
+                                    touch_control_label_ar(c).to_owned()
                                 } else {
-                                    "Built-in".to_owned()
+                                    "مدمج".to_owned()
                                 }
                             } else {
                                 "Unassigned".into()
@@ -6277,7 +6363,7 @@ pub fn draw_hud_editor(
                                 10.0,
                                 [ex + 6.0, body_y + 4.0, ew - 12.0, 18.0],
                                 if has_binding { st_cyan } else { st_muted },
-                                &format!("EVENT SLOT #{}", slot + 1),
+                                &format!("خانة الحدث #{}", slot + 1),
                             );
                             ui.centered_fit(
                                 Face::SemiBold,
@@ -6299,38 +6385,38 @@ pub fn draw_hud_editor(
                     for (i, (lbl, on, danger)) in [
                         (
                             if p.passthrough {
-                                "Pass-Thru: ON"
+                                "تمرير: مفعّل"
                             } else {
-                                "Pass-Thru: OFF"
+                                "تمرير: معطّل"
                             },
                             p.passthrough,
                             false,
                         ),
                         (
                             if p.toggleable {
-                                "Mode: Toggle"
+                                "النمط: تبديل"
                             } else {
-                                "Mode: Hold"
+                                "النمط: ضغط مستمر"
                             },
                             p.toggleable,
                             false,
                         ),
                         (
                             if p.swipeable {
-                                "Swipe: ON"
+                                "السحب: مفعّل"
                             } else {
-                                "Swipe: OFF"
+                                "السحب: معطّل"
                             },
                             p.swipeable,
                             false,
                         ),
                         (
                             if ed.selected_custom.is_some() {
-                                "Delete Button"
+                                "حذف الزر"
                             } else if is_vis {
-                                "Visible: YES"
+                                "الظهور: نعم"
                             } else {
-                                "Visible: NO"
+                                "الظهور: لا"
                             },
                             is_vis,
                             ed.selected_custom.is_some(),
@@ -6414,7 +6500,7 @@ pub fn draw_hud_editor(
                         vy + 6.0,
                         18.0,
                         p.visible_in_game,
-                        "In Game",
+                        "داخل اللعبة",
                     );
 
                     let vm_x = wx + 12.0 + col4_w + 10.0;
@@ -6447,7 +6533,7 @@ pub fn draw_hud_editor(
                         vy + 6.0,
                         18.0,
                         p.visible_in_menu,
-                        "In Menu",
+                        "في القائمة",
                     );
 
                     let gs_x = wx + 12.0 + (col4_w + 10.0) * 2.0;
@@ -6480,7 +6566,7 @@ pub fn draw_hud_editor(
                         vy + 6.0,
                         18.0,
                         tc.settings.snap_to_grid,
-                        "Snap Grid",
+                        "محاذاة الشبكة",
                     );
 
                     let pv_x = wx + 12.0 + (col4_w + 10.0) * 3.0;
@@ -6491,7 +6577,7 @@ pub fn draw_hud_editor(
                         10.0,
                         [pv_x + 4.0, vy, col4_w - 8.0, 30.0],
                         st_cyan,
-                        "Preset Vis All",
+                        "إظهار الكل",
                     );
                 }
             }
@@ -6519,7 +6605,7 @@ pub fn draw_hud_editor(
             dx + 18.0,
             dy + 16.0,
             text_c,
-            "Replace Existing Control Preset?",
+            "استبدال إعداد التحكم الحالي؟",
         );
         ui.text(
             Face::Regular,
@@ -6528,9 +6614,9 @@ pub fn draw_hud_editor(
             dy + 44.0,
             muted_c,
             &format!(
-                "A control preset named '{}' already exists in {}.",
+                "يوجد إعداد تحكم بالاسم '{}' ضمن {}.",
                 conflict_name,
-                tc.settings.control_style.label()
+                control_style_label_ar(tc.settings.control_style)
             ),
         );
         ui.text(
@@ -6539,17 +6625,17 @@ pub fn draw_hud_editor(
             dx + 18.0,
             dy + 64.0,
             muted_c,
-            "Controls with the same name are not allowed. Save to replace the current one?",
+            "لا يمكن تكرار أسماء عناصر التحكم. هل تريد الحفظ والاستبدال؟",
         );
         let bw = (dw - 44.0) * 0.5;
         let by = dy + dh - 58.0;
         let save_r = [dx + 18.0, by, bw, 44.0];
         let cancel_r = [dx + 26.0 + bw, by, bw, 44.0];
         ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, accent);
-        ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "Save");
+        ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "حفظ");
         ui.rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, bg_hi);
         ui.stroke_rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, 2.0, border_c);
-        ui.centered_fit(Face::SemiBold, 11.5, cancel_r, text_c, "Cancel");
+        ui.centered_fit(Face::SemiBold, 11.5, cancel_r, text_c, "إلغاء");
         ui.finish();
         return;
     }
@@ -6571,8 +6657,8 @@ pub fn draw_hud_editor(
             dy + 10.0,
             text_c,
             &format!(
-                "Save {} Layout — {}",
-                tc.settings.control_style.label(),
+                "حفظ تخطيط {} — {}",
+                control_style_label_ar(tc.settings.control_style),
                 tc.settings.preset_name
             ),
         );
@@ -6594,7 +6680,7 @@ pub fn draw_hud_editor(
             7.0,
             danger_c,
         );
-        ui.centered_fit(Face::SemiBold, 10.0, discard_r, danger_c, "Discard & Exit");
+        ui.centered_fit(Face::SemiBold, 10.0, discard_r, danger_c, "تجاهل وخروج");
 
         let cancel_r = [dx + dw - 76.0, dy + 8.0, 62.0, 24.0];
         ui.rounded(
@@ -6613,7 +6699,7 @@ pub fn draw_hud_editor(
             7.0,
             border_c,
         );
-        ui.centered_fit(Face::SemiBold, 10.0, cancel_r, text_c, "Cancel");
+        ui.centered_fit(Face::SemiBold, 10.0, cancel_r, text_c, "إلغاء");
 
         // Option A: Replace existing preset (disabled/protected when Default is active)
         let is_def = tc.settings.is_default_preset();
@@ -6646,16 +6732,16 @@ pub fn draw_hud_editor(
             opt_a_r[1] + 6.0,
             if is_def { muted_c } else { text_c },
             if is_def {
-                "Option A: Replace existing preset (Protected)"
+                "الخيار أ: استبدال الإعداد الحالي (محمي)"
             } else {
-                "Option A: Replace existing preset"
+                "الخيار أ: استبدال الإعداد الحالي"
             },
         );
         let opt_a_sub = if is_def {
-            "Default layout cannot be overwritten. Please create a new preset below.".to_owned()
+            "لا يمكن استبدال التخطيط الافتراضي. أنشئ إعدادًا جديدًا أدناه.".to_owned()
         } else {
             format!(
-                "Update '{}' in controls/{}/",
+                "تحديث '{}' ضمن controls/{}/",
                 tc.settings.preset_name,
                 tc.settings.control_style.storage_subdir()
             )
@@ -6683,9 +6769,9 @@ pub fn draw_hud_editor(
             rep_btn_r,
             if is_def { muted_c } else { accent_fg },
             if is_def {
-                "Protected"
+                "محمي"
             } else {
-                "Replace & Save"
+                "استبدال وحفظ"
             },
         );
 
@@ -6696,7 +6782,7 @@ pub fn draw_hud_editor(
             dx + 14.0,
             dy + 86.0,
             accent,
-            "OPTION B: CREATE A NEW PRESET AS...",
+            "الخيار ب: إنشاء إعداد جديد باسم...",
         );
         let iy = dy + 100.0;
         let nw = (dw - 28.0 - 8.0) * 0.44;
@@ -6709,9 +6795,9 @@ pub fn draw_hud_editor(
             name_box[1],
             name_box[2],
             name_box[3],
-            "NEW PRESET NAME",
+            "اسم الإعداد الجديد",
             ed.save_name_input.as_str(),
-            "Tap to type",
+            "المس للكتابة",
             name_focus,
         );
         ui.text_field(
@@ -6719,16 +6805,16 @@ pub fn draw_hud_editor(
             desc_box[1],
             desc_box[2],
             desc_box[3],
-            "DESCRIPTION",
+            "الوصف",
             ed.save_desc_input.as_str(),
-            "Tap to type",
+            "المس للكتابة",
             !name_focus,
         );
         ui.hint_line(
             dx + 14.0,
             iy + 56.0,
             dw - 28.0,
-            "Tap Name or Desc to type; press Enter, then tap Create New Preset.",
+            "المس الاسم أو الوصف للكتابة، ثم اضغط Enter واختر إنشاء إعداد جديد.",
             muted_c,
         );
 
@@ -6746,7 +6832,7 @@ pub fn draw_hud_editor(
             11.5,
             create_btn_r,
             accent_fg,
-            "Create New Preset & Save",
+            "إنشاء إعداد جديد وحفظه",
         );
 
         ui.finish();
@@ -6781,8 +6867,8 @@ pub fn draw_hud_editor(
             dy + 13.0,
             text_c,
             &format!(
-                "{} Editor — Preset: {}",
-                tc.settings.control_style.label(),
+                "محرر {} — الإعداد: {}",
+                control_style_label_ar(tc.settings.control_style),
                 tc.settings.preset_name
             ),
         );
@@ -6804,7 +6890,7 @@ pub fn draw_hud_editor(
             8.0,
             border_c,
         );
-        ui.centered_fit(Face::SemiBold, 10.5, resume_r, accent, "Resume");
+        ui.centered_fit(Face::SemiBold, 10.5, resume_r, accent, "متابعة");
 
         // Row 1: Save Workflow & Reset to Default for Active System
         ui.text(
@@ -6814,16 +6900,16 @@ pub fn draw_hud_editor(
             dy + 42.0,
             accent,
             &format!(
-                "1. {} PRESET ACTIONS (STORAGE: controls/{}/)",
-                tc.settings.control_style.section_title().to_uppercase(),
+                "1. إعدادات {} المسبقة (المسار: controls/{}/)",
+                control_style_section_title_ar(tc.settings.control_style),
                 tc.settings.control_style.storage_subdir()
             ),
         );
         let ey = dy + 56.0;
         let ew = (dw - 28.0 - 8.0) * 0.5;
         for (i, (title, primary)) in [
-            ("Save Preset (Replace / Save As...)", true),
-            ("Reset Canvas to Default Layout", false),
+            ("حفظ الإعداد (استبدال / حفظ باسم...)", true),
+            ("إعادة التخطيط الافتراضي", false),
         ]
         .into_iter()
         .enumerate()
@@ -6855,8 +6941,8 @@ pub fn draw_hud_editor(
             ey + 36.0,
             accent,
             &format!(
-                "2. LOAD {} PRESET",
-                tc.settings.control_style.label().to_uppercase()
+                "2. تحميل إعداد {}",
+                control_style_label_ar(tc.settings.control_style)
             ),
         );
         let py = ey + 50.0;
@@ -6901,43 +6987,43 @@ pub fn draw_hud_editor(
             dx + 14.0,
             py + 36.0,
             accent,
-            "3. MOVEMENT, JOYSTICK AREA & GRID SNAP",
+            "3. الحركة ومنطقة العصا والمحاذاة للشبكة",
         );
         let gy = py + 50.0;
         let gw = (dw - 28.0 - 12.0) / 4.0;
         let joy_deleted = tc.settings.button_visibility[Control::Move as usize] == 2
             || !tc.placement(Control::Move).visible_in_game;
         let move_lbl = if joy_deleted {
-            "+ Restore Joystick"
+            "+ استعادة عصا التحكم"
         } else {
             match tc.settings.mode {
-                crate::touch::Mode::Dpad => "Move: D-Pad",
-                crate::touch::Mode::Crosshair => "Move: Joystick",
-                crate::touch::Mode::Tap => "Move: Tap Stick",
+                crate::touch::Mode::Dpad => "الحركة: لوحة الاتجاهات",
+                crate::touch::Mode::Crosshair => "الحركة: عصا التحكم",
+                crate::touch::Mode::Tap => "الحركة: النقر بالعصا",
             }
         };
         let area_lbl = match tc.settings.joystick_style.move_area {
-            JoystickMoveArea::MidBottomLeft => "Area: Mid-Left",
-            JoystickMoveArea::RightSideAnywhere => "Area: Right Side",
-            JoystickMoveArea::AbsoluteFixed => "Area: Fixed",
-            JoystickMoveArea::FollowFinger => "Area: Follow",
+            JoystickMoveArea::MidBottomLeft => "المنطقة: يسار الوسط",
+            JoystickMoveArea::RightSideAnywhere => "المنطقة: الجانب الأيمن",
+            JoystickMoveArea::AbsoluteFixed => "المنطقة: ثابتة",
+            JoystickMoveArea::FollowFinger => "المنطقة: تتبع الإصبع",
         };
         for (i, (lbl, on)) in [
             (move_lbl, true),
             (area_lbl, true),
             (
                 if tc.settings.snap_to_grid {
-                    "Grid Snap: ON"
+                    "محاذاة الشبكة: مفعّلة"
                 } else {
-                    "Grid Snap: OFF"
+                    "محاذاة الشبكة: معطّلة"
                 },
                 tc.settings.snap_to_grid,
             ),
             (
                 if ed.show_hidden {
-                    "Hidden: SHOWN"
+                    "المخفي: ظاهر"
                 } else {
-                    "Hidden: HIDE"
+                    "المخفي: مخفي"
                 },
                 ed.show_hidden,
             ),
@@ -7135,11 +7221,11 @@ pub fn touch_hud_editor(
                                                 ed.picker_step = PickerStep::None;
                                                 ed.status_msg = Some(if is_mcpe {
                                                     format!(
-                                                        "Bound key '{lbl}' (exclusive — mouse binding cleared)."
+                                                        "تم ربط المفتاح '{lbl}' (حصريًا — أُلغي ربط الماوس)."
                                                     )
                                                 } else {
                                                     format!(
-                                                        "Assigned key '{lbl}' to Event Slot #{}.",
+                                                        "تم تعيين المفتاح '{lbl}' لخانة الحدث #{}.",
                                                         event_slot + 1
                                                     )
                                                 });
@@ -7279,7 +7365,7 @@ pub fn touch_hud_editor(
                     ed.save_dialog_open = true;
                     ed.editing_save_desc = false;
                     if ed.save_name_input.trim().is_empty() {
-                        ed.save_name_input = format!("{} Custom", tc.settings.preset_name);
+                        ed.save_name_input = format!("{} مخصص", tc.settings.preset_name);
                     }
                     if ed.save_desc_input.trim().is_empty() {
                         ed.save_desc_input = tc.settings.preset_description.clone();
@@ -7368,7 +7454,7 @@ pub fn touch_hud_editor(
             if inside([dx + 14.0, dy + 38.0, dw - 28.0, 44.0]) {
                 if is_def {
                     ed.status_msg = Some(
-                        "Default preset is protected and cannot be replaced. Create a new preset below."
+                        "الإعداد الافتراضي محمي ولا يمكن استبداله. أنشئ إعدادًا جديدًا أدناه."
                             .into(),
                     );
                     tc.clicked = true;
@@ -7400,12 +7486,15 @@ pub fn touch_hud_editor(
             // Option B: Create New Preset & Save (checks for duplicate name first)
             if inside([dx + 14.0, dy + dh - 54.0, dw - 28.0, 44.0]) {
                 let name = if ed.save_name_input.trim().is_empty() {
-                    format!("{} Custom", tc.settings.preset_name)
+                    format!("{} مخصص", tc.settings.preset_name)
                 } else {
                     ed.save_name_input.trim().to_owned()
                 };
                 let desc = if ed.save_desc_input.trim().is_empty() {
-                    format!("Custom {} layout", tc.settings.control_style.label())
+                    format!(
+                        "تخطيط {} مخصص",
+                        control_style_label_ar(tc.settings.control_style)
+                    )
                 } else {
                     ed.save_desc_input.trim().to_owned()
                 };
@@ -7452,7 +7541,7 @@ pub fn touch_hud_editor(
                     if inside([dx + 16.0, dy + 144.0, dw - 32.0, 44.0]) {
                         ed.keyboard_request = true;
                         ed.status_msg =
-                            Some("Press any key on your keyboard to bind it to this slot.".into());
+                            Some("اضغط أي مفتاح على لوحة المفاتيح لربطه بهذه الخانة.".into());
                         tc.clicked = true;
                         return false;
                     }
@@ -7560,9 +7649,9 @@ pub fn touch_hud_editor(
                             }
                             ed.picker_step = PickerStep::None;
                             ed.status_msg = Some(if is_mcpe {
-                                format!("Bound '{lbl}' (exclusive — keyboard binding cleared).")
+                                format!("تم ربط '{lbl}' (حصريًا — أُلغي ربط لوحة المفاتيح).")
                             } else {
-                                format!("Assigned '{lbl}' to Event Slot #{}.", event_slot + 1)
+                                format!("تم تعيين '{lbl}' لخانة الحدث #{}.", event_slot + 1)
                             });
                             tc.clicked = true;
                             return false;
@@ -7619,7 +7708,7 @@ pub fn touch_hud_editor(
                     }
                     ed.props_open = false;
                     ed.status_msg = Some(
-                        "Deleted Joystick. Open Control Manager (=) to restore it anytime.".into(),
+                        "حُذفت عصا التحكم. افتح مدير التحكم (=) لاستعادتها في أي وقت.".into(),
                     );
                 } else if let Some(idx) = ed.selected_custom {
                     if idx < tc.settings.custom_buttons.len() {
@@ -7628,7 +7717,7 @@ pub fn touch_hud_editor(
                     ed.selected_custom = None;
                     ed.selected = tc.visible(Control::Move).then_some(Control::Move);
                     ed.props_open = false;
-                    ed.status_msg = Some("Deleted custom button.".into());
+                    ed.status_msg = Some("تم حذف الزر المخصص.".into());
                 }
                 let _ = tc.settings.save();
                 tc.clicked = true;
@@ -7648,7 +7737,7 @@ pub fn touch_hud_editor(
                     let slot = tc.settings.slot(c);
                     tc.settings.layouts[mode_idx][slot].center[0] = 0.5;
                 }
-                ed.status_msg = Some("Centered component horizontally (X = 50%).".into());
+                ed.status_msg = Some("تم توسيط العنصر أفقيًا (X = 50%).".into());
                 let _ = tc.settings.save();
                 tc.clicked = true;
                 return false;
@@ -7889,7 +7978,7 @@ pub fn touch_hud_editor(
                             tc.settings.apply_visibility_preset_all();
                             let _ = tc.settings.save();
                             ed.status_msg =
-                                Some("Applied preset visibility to all controls.".into());
+                                Some("تم تطبيق إعداد الظهور المسبق على جميع عناصر التحكم.".into());
                             tc.clicked = true;
                             return false;
                         }
@@ -7906,7 +7995,7 @@ pub fn touch_hud_editor(
                             }
                             ed.props_open = false;
                             ed.status_msg = Some(
-                                "Deleted Joystick. Open Control Manager (=) to restore it anytime."
+                                "حُذفت عصا التحكم. افتح مدير التحكم (=) لاستعادتها في أي وقت."
                                     .into(),
                             );
                             let _ = tc.settings.save();
@@ -8018,7 +8107,7 @@ pub fn touch_hud_editor(
                                         ed.button_label_input = initial;
                                         ed.editing_button_label = true;
                                         ed.keyboard_request = true;
-                                        ed.status_msg = Some("Type custom button name on keyboard (Enter to finish).".into());
+                                        ed.status_msg = Some("اكتب اسم الزر المخصص على لوحة المفاتيح (اضغط Enter للإنهاء).".into());
                                     }
                                 }
                             }
@@ -8307,9 +8396,9 @@ pub fn touch_hud_editor(
                         tc.settings.snap_to_grid = !tc.settings.snap_to_grid;
                         let _ = tc.settings.save();
                         ed.status_msg = Some(if tc.settings.snap_to_grid {
-                            "Snap to Grid & Neighbor Buttons: ON".into()
+                            "المحاذاة للشبكة والأزرار المجاورة: مفعّلة".into()
                         } else {
-                            "Snap to Grid & Neighbor Buttons: OFF".into()
+                            "المحاذاة للشبكة والأزرار المجاورة: معطّلة".into()
                         });
                         tc.clicked = true;
                         return false;
@@ -8318,7 +8407,7 @@ pub fn touch_hud_editor(
                         push_undo_snapshot(&mut ed, &tc.settings);
                         tc.settings.apply_visibility_preset_all();
                         let _ = tc.settings.save();
-                        ed.status_msg = Some("Applied preset visibility to all controls.".into());
+                        ed.status_msg = Some("تم تطبيق إعداد الظهور المسبق على جميع عناصر التحكم.".into());
                         tc.clicked = true;
                         return false;
                     }
@@ -8346,7 +8435,7 @@ pub fn touch_hud_editor(
                 ed.save_dialog_open = true;
                 ed.editing_save_desc = false;
                 ed.save_name_input = if tc.settings.is_default_preset() {
-                    format!("{} Custom", tc.settings.preset_name)
+                    format!("{} مخصص", tc.settings.preset_name)
                 } else {
                     tc.settings.preset_name.clone()
                 };
@@ -8375,8 +8464,8 @@ pub fn touch_hud_editor(
                 tc.settings.active_goy_preset = active_goy;
                 clamp_editor_custom_selection(&mut ed, &tc.settings);
                 ed.status_msg = Some(format!(
-                    "Reset editor canvas to {} Default layout.",
-                    cur_style.label()
+                    "تمت إعادة مساحة المحرر إلى التخطيط الافتراضي لـ {}.",
+                    control_style_label_ar(cur_style)
                 ));
                 tc.clicked = true;
                 return false;
@@ -8401,7 +8490,7 @@ pub fn touch_hud_editor(
                     clamp_editor_custom_selection(&mut ed, &tc.settings);
                     ed.save_name_input = tc.settings.preset_name.clone();
                     ed.save_desc_input = tc.settings.preset_description.clone();
-                    ed.status_msg = Some(format!("Loaded preset '{}'.", meta.name));
+                    ed.status_msg = Some(format!("تم تحميل الإعداد '{}'.", meta.name));
                     tc.clicked = true;
                     return false;
                 }
@@ -8425,7 +8514,7 @@ pub fn touch_hud_editor(
                                 }
                                 ed.selected = Some(Control::Move);
                                 ed.selected_custom = None;
-                                ed.status_msg = Some("Restored Joystick to layout.".into());
+                                ed.status_msg = Some("تمت استعادة عصا التحكم إلى التخطيط.".into());
                             } else {
                                 tc.settings.mode = match tc.settings.mode {
                                     Mode::Dpad => Mode::Crosshair,
@@ -8478,7 +8567,7 @@ pub fn touch_hud_editor(
                                 tc.settings = prev;
                                 clamp_editor_custom_selection(&mut ed, &tc.settings);
                                 let _ = tc.settings.save();
-                                ed.status_msg = Some("Undid last change.".into());
+                                ed.status_msg = Some("تم التراجع عن آخر تغيير.".into());
                             }
                         }
                         1 => {
@@ -8488,7 +8577,7 @@ pub fn touch_hud_editor(
                                 tc.settings = next;
                                 clamp_editor_custom_selection(&mut ed, &tc.settings);
                                 let _ = tc.settings.save();
-                                ed.status_msg = Some("Redid change.".into());
+                                ed.status_msg = Some("تمت إعادة التغيير.".into());
                             }
                         }
                         2 => {
@@ -8502,9 +8591,9 @@ pub fn touch_hud_editor(
                             tc.settings.snap_to_grid = !tc.settings.snap_to_grid;
                             let _ = tc.settings.save();
                             ed.status_msg = Some(if tc.settings.snap_to_grid {
-                                "Snap to Grid & Neighbor Buttons: ON".into()
+                                "المحاذاة للشبكة والأزرار المجاورة: مفعّلة".into()
                             } else {
-                                "Snap to Grid & Neighbor Buttons: OFF".into()
+                                "المحاذاة للشبكة والأزرار المجاورة: معطّلة".into()
                             });
                         }
                         4 => {
@@ -8540,7 +8629,7 @@ pub fn touch_hud_editor(
                             ed.props_open = false;
                             ed.editing_save_desc = false;
                             ed.save_name_input = if tc.settings.is_default_preset() {
-                                format!("{} Custom", tc.settings.preset_name)
+                                format!("{} مخصص", tc.settings.preset_name)
                             } else {
                                 tc.settings.preset_name.clone()
                             };
