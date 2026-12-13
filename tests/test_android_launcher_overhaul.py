@@ -334,11 +334,11 @@ class LauncherOverhaulTests(unittest.TestCase):
         self.assertIn("pub back_confirm_open: bool,", editor)
         self.assertIn("pub fn has_unsaved_changes(&self) -> bool", editor)
         self.assertIn("pub fn request_editor_back(&mut self) -> bool", editor)
-        self.assertIn("Unsaved Layout Changes", touch_ui)
+        self.assertIn("تغييرات غير محفوظة على التخطيط", touch_ui)
 
         # Main Launcher "Launching..." state & Virtual Mouse Speed slider
         self.assertIn("pub(super) launching: bool,", launcher)
-        self.assertIn('"Launching..."', launcher_pages)
+        self.assertIn('"Launching Minecraft 26.3..."', launcher)
         self.assertIn("pub mouse_speed_dragging: bool,", touch_ui)
 
 
@@ -616,7 +616,7 @@ class LauncherOverhaulTests(unittest.TestCase):
         self.assertIn("pub resolution_scale_percent: u32,", layout)
         self.assertIn("pub fn control_icon_from_id(", touch_ui)
         self.assertIn("fn draw_preview_brackets(", touch_ui)
-        self.assertIn("(Icon::HorizonLogo, \"Recommended\")", touch_ui)
+        self.assertIn("(Icon::HorizonLogo, \"موصى به\")", touch_ui)
         self.assertIn("SetResolutionScale(u32),", touch_ui)
         self.assertIn("ToggleGameAnimations,", touch_ui)
 
@@ -755,17 +755,17 @@ class LauncherOverhaulTests(unittest.TestCase):
         # 4. MCPE top-left '...' draggable & screen-clamped button + Send Key in Recommended tab
         self.assertIn("fn default_floating_pos() -> [f32; 2] {\n    [0.02, 0.03]\n}", layout)
         self.assertIn("let total_dots_w = dot_sz * 3.0 + dot_gap * 2.0;", touch_ui)
-        self.assertIn('"Send Key (Keyboard / Mouse / Action)"', touch_ui)
+        self.assertIn('"إرسال إدخال (مفتاح / ماوس / إجراء)"', touch_ui)
 
         # 5. Homepage shows selected Renderer mode and downloaded version Changelogs
-        self.assertIn("Renderer: {}", launcher_pages)
-        self.assertIn("CHANGELOG — MINECRAFT 26.3 • HORIZON ANDROID", launcher_pages)
+        self.assertIn("المُصيِّر: {}", launcher_pages)
+        self.assertIn("أبرز ما في الإصدار — MINECRAFT 26.3 • HORIZON ANDROID", launcher_pages)
 
         # 6. Duplicate control preset name confirmation dialog (Save to replace or Cancel)
         self.assertIn("pub duplicate_name_confirm_open: bool,", editor)
         self.assertIn("pub fn find_preset_by_name(", layout)
         self.assertIn("pub fn save_or_replace_preset_by_name(", layout)
-        self.assertIn('"Replace Existing Control Preset?"', touch_ui)
+        self.assertIn('"استبدال إعداد التحكم الحالي؟"', touch_ui)
         self.assertIn("Action::ConfirmReplaceDuplicatePreset", launcher_pages)
 
     def test_world_folder_import_export_zip_picker_no_logs_and_mods_folder_sync(self) -> None:
@@ -942,8 +942,8 @@ class LauncherOverhaulTests(unittest.TestCase):
         editor = _read_repo_file("crates/horizon-client-render/src/touch/editor.rs")
         self.assertIn("pub editing_button_label: bool", editor)
         touch_ui = _read_repo_file("crates/horizon-client/src/touch_ui.rs")
-        self.assertIn("Square (Sharp)", touch_ui)
-        self.assertIn("Triangle", touch_ui)
+        self.assertIn("مربع (حواف حادة)", touch_ui)
+        self.assertIn("مثلث", touch_ui)
 
 
 
@@ -1065,8 +1065,8 @@ class LauncherOverhaulTests(unittest.TestCase):
         self.assertIn("draw_convex_poly", touch_rs)
 
         touch_ui = (ROOT / "crates/horizon-client/src/touch_ui.rs").read_text(encoding="utf-8")
-        self.assertIn("Delete Joystick", touch_ui)
-        self.assertIn("+ Restore Joystick", touch_ui)
+        self.assertIn("حذف العصا", touch_ui)
+        self.assertIn("+ استعادة عصا التحكم", touch_ui)
         self.assertIn("((t * 100.0).round() / 100.0).clamp(0.0, 1.0)", touch_ui)
 
         ui_theme = (ROOT / "crates/horizon-client/src/ui_theme.rs").read_text(encoding="utf-8")
@@ -1179,7 +1179,7 @@ class LauncherOverhaulTests(unittest.TestCase):
         # 3. GoyControl Grid Snap toggle in floating pod & inspector + magnetic neighbor edge-sticking
         self.assertIn("pub fn snap_button_to_neighbors_and_grid(", touch_ui)
         self.assertIn("(Some(Icon::Crosshair), grid_lbl, 74.0, true, tc.settings.snap_to_grid)", touch_ui)
-        self.assertIn('"Snap to Grid & Neighbor Buttons: ON"', touch_ui)
+        self.assertIn('"المحاذاة للشبكة والأزرار المجاورة: مفعّلة"', touch_ui)
         self.assertIn("let ew = (ww - 24.0 - 30.0) / 4.0;", touch_ui)
         self.assertIn("let bw = (ww - 24.0 - 30.0) / 4.0;", touch_ui)
 
@@ -1318,7 +1318,7 @@ class LauncherOverhaulTests(unittest.TestCase):
 
         # 4. Verify Compiler Tab removed from Page::ALL navigation, while backend types remain
         self.assertIn("pub enum CompilerMode", cat_rs)
-        self.assertIn("Page::Compiler => \"Compiler\"", cat_rs)
+        self.assertIn("Page::Compiler => \"المُجمِّع\"", cat_rs)
         self.assertIn("pub const ALL: [Self; 7] =", cat_rs)
         self.assertIn("pub fn run_compiler_from_query(&mut self, home: &Path)", cat_rs)
         self.assertIn("pub fn run_compiler_on_local(&mut self, home: &Path, index: usize)", cat_rs)
@@ -1372,9 +1372,9 @@ class LauncherOverhaulTests(unittest.TestCase):
         # 3. Verify Jetpack Compose Material You Dashboard (Hero Split Button, 2-Column Bento Grid, Single Discord/GitHub, Stadium Nav Rail)
         lp_rs = _read_repo_file("crates/horizon-client/src/android/launcher_pages.rs")
         self.assertIn("ui.m3_tonal_card(content_x, card_y, content_w, hero_h, 18.0, true);", lp_rs)
-        self.assertIn('"Horizon Mod Engine"', lp_rs)
-        self.assertIn('"Installed Mods"', lp_rs)
-        self.assertIn('"Browse Mods"', lp_rs)
+        self.assertIn('"ضبط المحرك"', lp_rs)
+        self.assertIn('"المودات المثبّتة"', lp_rs)
+        self.assertIn('"تصفح المودات"', lp_rs)
         self.assertIn('"Build Native .so"', lp_rs)
 
         compose_kt = _read_repo_file("packaging/android/compose/HorizonComposeLauncher.kt")
