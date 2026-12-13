@@ -352,6 +352,7 @@ class LauncherOverhaulTests(unittest.TestCase):
         doc_store = (ROOT / "crates/horizon-client/src/android/document_store.rs").read_text(encoding="utf-8")
         documents = (ROOT / "crates/horizon-client/src/android/documents.rs").read_text(encoding="utf-8")
         catalog = (ROOT / "crates/horizon-client/src/android/catalog.rs").read_text(encoding="utf-8")
+        login = (ROOT / "crates/horizon-client/src/android/login.rs").read_text(encoding="utf-8")
         launcher = (ROOT / "crates/horizon-client/src/android/launcher.rs").read_text(encoding="utf-8")
         launcher_pages = (
             ROOT / "crates/horizon-client/src/android/launcher_pages.rs"
@@ -428,6 +429,10 @@ class LauncherOverhaulTests(unittest.TestCase):
         self.assertIn("pub fn export_folder_prepared(", documents)
         self.assertIn("fn draw_fm_modal(", launcher_pages)
         self.assertIn("fn draw_update_fullscreen_ui(", launcher_pages)
+        self.assertIn('"Microsoft",\n                    "Xbox وMinecraft"', login)
+        self.assertIn('"دون اتصال"', login)
+        self.assertIn('"الحسابات المحفوظة"', login)
+        self.assertIn("fn login_message_ar(", login)
 
         # 8 & 9. DPI scaling & EditText / single-line hint redesign
         self.assertIn("(pw / 880.0).min(ph / 440.0)", ui_theme)

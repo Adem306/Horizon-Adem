@@ -3,6 +3,146 @@ use super::pages::{Action, button};
 use crate::account::{self, Account, Accounts, Secrets, SignIn, SignInState};
 use horizon_client::ui_theme::{Face, Icon, Ui, color};
 
+fn login_message_ar(message: &str) -> String {
+    match message {
+        "Sign-in cancelled." => "تم إلغاء تسجيل الدخول.".into(),
+        "The sign-in code expired. Start again." => {
+            "انتهت صلاحية رمز تسجيل الدخول. ابدأ من جديد.".into()
+        }
+        "Sign-in was declined in the browser." => "تم رفض تسجيل الدخول في المتصفح.".into(),
+        "The sign-in code was not recognised. Start again." => {
+            "لم يتم التعرّف على رمز تسجيل الدخول. ابدأ من جديد.".into()
+        }
+        "Microsoft returned an unreadable sign-in response. Try again." => {
+            "تعذّرت قراءة استجابة تسجيل الدخول من Microsoft. حاول مجددًا.".into()
+        }
+        "Microsoft sign-in failed." => "فشل تسجيل الدخول إلى Microsoft.".into(),
+        "Microsoft sign-in is coming soon. Until then the game plays offline: single player, LAN and servers in offline mode." => {
+            "تسجيل الدخول إلى Microsoft سيتوفر قريبًا. يمكنك حاليًا اللعب دون اتصال، أو في نمطي اللعب الفردي وLAN، وعلى الخوادم التي تدعم اللعب دون اتصال.".into()
+        }
+        "Microsoft refused this launcher's app registration (client ID)." => {
+            "رفضت Microsoft تسجيل التطبيق. تحقق من معرّف العميل.".into()
+        }
+        "Xbox Live refused the sign-in." => "رفضت Xbox Live تسجيل الدخول.".into(),
+        "This Microsoft account has no Xbox profile yet. Sign in once at xbox.com to create one, then try again." => {
+            "لا يملك حساب Microsoft هذا ملف Xbox بعد. سجّل الدخول مرة واحدة إلى xbox.com لإنشائه ثم حاول مجددًا.".into()
+        }
+        "Xbox Live is not available in your country or region." => {
+            "Xbox Live غير متاح في بلدك أو منطقتك.".into()
+        }
+        "This account needs adult verification on xbox.com before it can play." => {
+            "يحتاج هذا الحساب إلى تحقق أحد الوالدين على xbox.com قبل اللعب.".into()
+        }
+        "This is a child account: an adult has to add it to a Microsoft family first." => {
+            "هذا حساب طفل؛ يجب على شخص بالغ إضافته إلى عائلة Microsoft أولًا.".into()
+        }
+        "The Minecraft services refused the sign-in." => {
+            "رفضت خدمات Minecraft تسجيل الدخول.".into()
+        }
+        "The Minecraft services refused this launcher: its app is not approved by Mojang yet." => {
+            "رفضت خدمات Minecraft هذا اللانشر؛ لم توافق Mojang على التطبيق بعد.".into()
+        }
+        "Too many sign-ins in a short time. Wait a minute and try again." => {
+            "محاولات تسجيل الدخول كثيرة. انتظر دقيقة ثم حاول مجددًا.".into()
+        }
+        "Could not check which games this account owns." => {
+            "تعذّر التحقق من الألعاب التي يملكها هذا الحساب.".into()
+        }
+        "Could not read the Minecraft profile." => "تعذّرت قراءة ملف Minecraft الشخصي.".into(),
+        "This account doesn't own Minecraft: Java Edition." => {
+            "هذا الحساب لا يملك Minecraft: Java Edition.".into()
+        }
+        "Your Microsoft sign-in expired. Sign in again." => {
+            "انتهت صلاحية تسجيل الدخول إلى Microsoft. سجّل الدخول مجددًا.".into()
+        }
+        "This account has no Minecraft profile yet. Create one at minecraft.net, then sign in again." => {
+            "لا يملك هذا الحساب ملف Minecraft شخصيًا بعد. أنشئ ملفًا على minecraft.net ثم سجّل الدخول مجددًا.".into()
+        }
+        "This account has another Minecraft profile. Sign in again." => {
+            "لدى هذا الحساب ملف Minecraft شخصي آخر. سجّل الدخول مجددًا.".into()
+        }
+        "That account isn't signed in." => "هذا الحساب غير مسجّل الدخول.".into(),
+        "That account was signed out while sign-in was in progress. Add it again to continue." => {
+            "تم تسجيل الخروج من هذا الحساب أثناء تسجيل الدخول. أضفه مجددًا للمتابعة.".into()
+        }
+        "Enter your Ely.by username and password." => {
+            "أدخل اسم المستخدم وكلمة المرور لحساب Ely.by.".into()
+        }
+        "Enter your Ely.by two-factor code and try again." => {
+            "أدخل رمز التحقق الثنائي لحساب Ely.by ثم حاول مجددًا.".into()
+        }
+        "The two-factor code must contain six digits." => {
+            "يجب أن يتكون رمز التحقق الثنائي من ستة أرقام.".into()
+        }
+        "Ely.by sign-in was refused. Check your credentials or sign in again." => {
+            "رفض Ely.by تسجيل الدخول. تحقق من بياناتك أو سجّل الدخول مجددًا.".into()
+        }
+        "Your Ely.by two-factor code was rejected or expired. Enter a fresh six-digit code and try again." => {
+            "رُفض رمز التحقق الثنائي من Ely.by أو انتهت صلاحيته. أدخل رمزًا جديدًا من ستة أرقام.".into()
+        }
+        "Ely.by is receiving too many requests. Try again later." => {
+            "يتلقى Ely.by طلبات كثيرة. حاول مجددًا لاحقًا.".into()
+        }
+        "Ely.by is temporarily unavailable. Try again later."
+        | "Ely.by is unavailable. Try again later." => {
+            "خدمة Ely.by غير متاحة مؤقتًا. حاول مجددًا لاحقًا.".into()
+        }
+        "Ely.by returned an invalid Minecraft profile." => {
+            "أعاد Ely.by ملف Minecraft شخصيًا غير صالح.".into()
+        }
+        "Ely.by returned another profile. Sign in again." => {
+            "أعاد Ely.by ملفًا شخصيًا آخر. سجّل الدخول مجددًا.".into()
+        }
+        "Code copied. Paste it on the Microsoft page." => {
+            "نُسخ الرمز. ألصقه في صفحة Microsoft.".into()
+        }
+        "Could not copy the code. Try again." => "تعذّر نسخ الرمز. حاول مجددًا.".into(),
+        "Unexpected Microsoft sign-in URL." => {
+            "رابط تسجيل الدخول إلى Microsoft غير متوقع.".into()
+        }
+        "Android activity unavailable" => "نشاط Android غير متاح.".into(),
+        "This server is in online mode. Sign in with a Microsoft account in the Horizon launcher to join it." => {
+            "يعمل هذا الخادم بنمط اللعب عبر الإنترنت. سجّل الدخول بحساب Microsoft من لانشر Horizon للانضمام إليه.".into()
+        }
+        _ if message.starts_with("Could not reach ") => {
+            let rest = message.trim_start_matches("Could not reach ");
+            let service = rest.split(" (").next().unwrap_or(rest);
+            let service_ar = match service {
+                "Microsoft" => "Microsoft",
+                "Xbox Live" => "Xbox Live",
+                "the Minecraft services" => "خدمات Minecraft",
+                "Ely.by" => "Ely.by",
+                _ => "الخدمة",
+            };
+            format!("تعذّر الاتصال بـ {service_ar}. تحقق من اتصال الإنترنت.")
+        }
+        _ if message.starts_with("Microsoft is temporarily unavailable (HTTP ") => {
+            let code = message
+                .trim_start_matches("Microsoft is temporarily unavailable (HTTP ")
+                .split(')')
+                .next()
+                .unwrap_or("");
+            format!("خدمة Microsoft غير متاحة مؤقتًا (HTTP {code}). حاول مجددًا لاحقًا.")
+        }
+        _ if message.starts_with("Signed in as ") => {
+            format!("تم تسجيل الدخول باسم {}", message.trim_start_matches("Signed in as "))
+        }
+        _ if message.starts_with("Ely.by sign-in was refused") => {
+            "رفض Ely.by تسجيل الدخول. تحقق من بياناتك وحاول مجددًا.".into()
+        }
+        _ if message.starts_with("Xbox Live refused the sign-in (error ") => {
+            let code = message
+                .trim_start_matches("Xbox Live refused the sign-in (error ")
+                .trim_end_matches(").");
+            format!("رفضت Xbox Live تسجيل الدخول (رمز الخطأ {code}).")
+        }
+        _ if message.starts_with("Could not ") || message.starts_with("Invalid ") => {
+            "تعذّر إكمال العملية بسبب بيانات غير صالحة. تحقق من المعلومات وحاول مجددًا.".into()
+        }
+        _ => "تعذّر إكمال تسجيل الدخول. تحقق من بياناتك واتصالك ثم حاول مجددًا.".into(),
+    }
+}
+
 fn login_surface() -> u32 {
     horizon_client::ui_theme::active_theme().surface
 }
@@ -102,12 +242,12 @@ impl Login {
     pub fn status(&self, offline_name: &str) -> String {
         match (&self.profile, self.signed_in) {
             (Some(name), true) => {
-                format!("Already signed in as {name} · {}", self.provider_name())
+                format!("مسجّل الدخول باسم {name} · {}", self.provider_name())
             }
-            (Some(name), false) => format!("Sign-in required for {name}"),
-            _ if self.pending() => "Signing in...".into(),
-            _ if !offline_name.trim().is_empty() => format!("Offline: {offline_name}"),
-            _ => "Offline / Sign in".into(),
+            (Some(name), false) => format!("يلزم تسجيل الدخول باسم {name}"),
+            _ if self.pending() => "جارٍ تسجيل الدخول...".into(),
+            _ if !offline_name.trim().is_empty() => format!("دون اتصال: {offline_name}"),
+            _ => "دون اتصال / تسجيل الدخول".into(),
         }
     }
 
@@ -149,9 +289,7 @@ impl Login {
                     }
                 }))
         {
-            self.message =
-                "Register our Microsoft public client application first, then enter its client ID."
-                    .into();
+            self.message = "سجّل تطبيق Microsoft العام أولًا، ثم أدخل معرّف العميل.".into();
             return;
         }
         self.message.clear();
@@ -166,8 +304,8 @@ impl Login {
             self.state = Some(task.state());
             if let Some(SignInState::Done(result)) = &self.state {
                 self.message = match result {
-                    Ok(a) => format!("Signed in as {}", a.name),
-                    Err(e) => e.clone(),
+                    Ok(a) => format!("تم تسجيل الدخول باسم {}", a.name),
+                    Err(e) => login_message_ar(e),
                 };
                 self.task = None;
                 self.refresh_status();
@@ -227,8 +365,8 @@ impl Login {
                 .remove_when_idle(account::store(), &a.key())
                 .and_then(|_| accounts.save())
             {
-                Ok(()) => "Signed out. Offline play is available.".into(),
-                Err(e) => e,
+                Ok(()) => "تم تسجيل الخروج. يمكنك اللعب دون اتصال.".into(),
+                Err(e) => login_message_ar(&e),
             };
         }
         self.refresh_status();
@@ -236,9 +374,9 @@ impl Login {
     pub fn copy_code(&mut self) {
         if let Some(SignInState::Code(code)) = &self.state {
             self.message = if crate::platform::copy_login_code(&code.user_code) {
-                "Code copied. Paste it on the Microsoft page.".into()
+                login_message_ar("Code copied. Paste it on the Microsoft page.")
             } else {
-                "Could not copy the code. Try again.".into()
+                login_message_ar("Could not copy the code. Try again.")
             };
         }
     }
@@ -253,13 +391,13 @@ impl Login {
                 .unwrap_or_else(|| code.verification_uri.clone());
             self.copy_code();
             if let Err(e) = crate::platform::open_login_url(&url) {
-                self.message = e;
+                self.message = login_message_ar(&e);
             }
         }
     }
     pub fn review_app(&mut self) {
         if let Err(e) = crate::platform::open_login_url("https://aka.ms/mce-reviewappid") {
-            self.message = e;
+            self.message = login_message_ar(&e);
         }
     }
     pub fn session(id: &str) -> Result<Option<(Account, Secrets)>, String> {
@@ -295,7 +433,7 @@ impl Login {
         let fitted = ui.fit_text(Face::SemiBold, 14.0, name, (w - avatar - 60.0).max(60.0));
         ui.text(Face::SemiBold, 14.0, tx, y + 7.0, login_text(), &fitted);
         let detail = if current {
-            format!("{detail} · Active")
+            format!("{detail} · نشط")
         } else {
             detail.to_owned()
         };
@@ -367,39 +505,39 @@ impl Login {
         ui.stroke_rounded(x, y, w, h, 10.0, 2.0, login_border_strong());
 
         let (title, subtitle): (&str, String) = if self.providers {
-            ("Accounts", "Choose how you want to play".into())
+            ("الحسابات", "اختر طريقة اللعب".into())
         } else if self.choosing {
             let line = if let Some(name) = &self.profile {
                 if self.signed_in {
-                    format!("Signed in as {name} with {}", self.provider_name())
+                    format!("مسجّل الدخول باسم {name} عبر {}", self.provider_name())
                 } else {
-                    format!("Sign in required for {name}")
+                    format!("يلزم تسجيل الدخول باسم {name}")
                 }
             } else {
-                "Choose an account or play offline".into()
+                "اختر حسابًا أو العب دون اتصال".into()
             };
-            ("Your accounts", line)
+            ("حساباتك", line)
         } else if self.ely {
             (
-                "Ely.by account",
-                "Credentials go only to authserver.ely.by".into(),
+                "حساب Ely.by",
+                "تُرسل بيانات الدخول إلى authserver.ely.by فقط".into(),
             )
         } else if self.offline {
             (
-                "Offline profile",
-                "A local name for single-player and LAN".into(),
+                "ملف لاعب دون اتصال",
+                "اسم محلي للعب الفردي وشبكة LAN".into(),
             )
         } else {
             let line = if let Some(name) = &self.profile {
                 if self.signed_in {
-                    format!("Already signed in as {name}")
+                    format!("مسجّل الدخول باسم {name}")
                 } else {
-                    format!("Sign in to use {name}")
+                    format!("سجّل الدخول لاستخدام {name}")
                 }
             } else {
-                "Xbox and Minecraft profile".into()
+                "حساب Xbox وملف Minecraft الشخصي".into()
             };
-            ("Microsoft account", line)
+            ("حساب Microsoft", line)
         };
         if !self.providers {
             let back = [x + 16.0, y + 14.0, 44.0, 44.0];
@@ -487,22 +625,22 @@ impl Login {
             for (i, (label, note, action, mark, badge_col)) in [
                 (
                     "Microsoft",
-                    "Xbox & Minecraft",
+                    "Xbox وMinecraft",
                     Action::MicrosoftAccount,
                     "M",
                     emerald,
                 ),
-                ("Ely.by", "Alternative auth & 2FA", Action::ElySignIn, "E", diamond),
+                ("Ely.by", "مصادقة بديلة و2FA", Action::ElySignIn, "E", diamond),
                 (
-                    "Offline",
-                    "Local & LAN play",
+                    "دون اتصال",
+                    "اللعب المحلي وعبر LAN",
                     Action::OfflineAccount,
                     "O",
                     slate,
                 ),
                 (
-                    "Saved accounts",
-                    "Switch profile",
+                    "الحسابات المحفوظة",
+                    "تبديل الحساب",
                     Action::SavedAccounts,
                     "S",
                     emerald,
@@ -577,7 +715,7 @@ impl Login {
                 ui,
                 targets,
                 [x + 20.0, footer_y, w - 40.0, footer_h],
-                "Close",
+                "إغلاق",
                 Action::CloseLogin,
                 false,
             );
@@ -591,7 +729,7 @@ impl Login {
                 .clamp(46.0, 58.0);
             let offline_current = self.profile.is_none();
             let offline_label = if offline_name.trim().is_empty() {
-                "Offline player"
+                "لاعب دون اتصال"
             } else {
                 offline_name
             };
@@ -600,7 +738,7 @@ impl Login {
                 targets,
                 [x + 20.0, content_y, w - 40.0, row_h],
                 offline_label,
-                "Offline profile",
+                "ملف لاعب دون اتصال",
                 offline_current,
                 Action::SelectOffline,
             );
@@ -653,7 +791,7 @@ impl Login {
                 ui,
                 targets,
                 [after, footer_y, add_w, footer_h],
-                "Add account",
+                "إضافة حساب",
                 Action::AddAccount,
                 false,
             );
@@ -661,7 +799,7 @@ impl Login {
                 ui,
                 targets,
                 [after + add_w + 8.0, footer_y, rest - add_w - 8.0, footer_h],
-                "Done",
+                "تم",
                 Action::CloseLogin,
                 true,
             );
@@ -672,24 +810,24 @@ impl Login {
             for (i, (name, label, value, secret, placeholder)) in [
                 (
                     "ely_username",
-                    "Username or email",
+                    "اسم المستخدم أو البريد الإلكتروني",
                     self.username.as_str(),
                     false,
-                    "Username or email",
+                    "اسم المستخدم أو البريد الإلكتروني",
                 ),
                 (
                     "ely_password",
-                    "Password",
+                    "كلمة المرور",
                     self.password.as_str(),
                     true,
-                    "Password",
+                    "كلمة المرور",
                 ),
                 (
                     "ely_otp",
-                    "Two-factor code",
+                    "رمز التحقق الثنائي",
                     self.otp.as_str(),
                     true,
-                    "Optional",
+                    "اختياري",
                 ),
             ]
             .into_iter()
@@ -719,7 +857,7 @@ impl Login {
                     ui,
                     targets,
                     [x + 20.0, footer_y, w - 40.0, footer_h],
-                    "Done editing",
+                    "إنهاء التعديل",
                     Action::FinishNameEdit,
                     true,
                 );
@@ -741,7 +879,7 @@ impl Login {
                 let hint = ui.fit_text(
                     Face::Regular,
                     12.0,
-                    "Leave two-factor code empty unless 2FA is enabled on Ely.by.",
+                    "اترك رمز التحقق الثنائي فارغًا ما لم تكن ميزة 2FA مفعّلة في Ely.by.",
                     w - 40.0,
                 );
                 ui.text(Face::Regular, 12.0, x + 20.0, note_y + 4.0, login_muted(), &hint);
@@ -751,7 +889,7 @@ impl Login {
                 ui,
                 targets,
                 [x + 20.0, footer_y, back_w, footer_h],
-                "Back",
+                "رجوع",
                 Action::Account,
                 false,
             );
@@ -760,9 +898,9 @@ impl Login {
                 targets,
                 [x + 28.0 + back_w, footer_y, w - 48.0 - back_w, footer_h],
                 if self.pending() {
-                    "Signing in..."
+                    "جارٍ تسجيل الدخول..."
                 } else {
-                    "Sign in to Ely.by"
+                    "تسجيل الدخول إلى Ely.by"
                 },
                 Action::SubmitEly,
                 true,
@@ -777,13 +915,13 @@ impl Login {
                 content_y,
                 w - 40.0,
                 58.0,
-                "Player name",
+                "اسم اللاعب",
                 offline_name,
-                "Enter a name",
+                "أدخل اسمًا",
                 focused,
             );
             targets.push(([x + 20.0, content_y, w - 40.0, 58.0], Action::Field("name")));
-            let count = format!("{}/16 characters", offline_name.chars().count());
+            let count = format!("{}/16 حرفًا", offline_name.chars().count());
             ui.text(
                 Face::Regular,
                 12.0,
@@ -796,7 +934,7 @@ impl Login {
                 x + 20.0,
                 content_y + 88.0,
                 w - 40.0,
-                "This name is local; it is not an online identity.",
+                "هذا الاسم محلي وليس هوية للعب عبر الإنترنت.",
                 login_muted(),
             );
             if focused {
@@ -804,7 +942,7 @@ impl Login {
                     ui,
                     targets,
                     [x + 20.0, footer_y, w - 40.0, footer_h],
-                    "Done editing",
+                    "إنهاء التعديل",
                     Action::FinishNameEdit,
                     true,
                 );
@@ -815,7 +953,7 @@ impl Login {
                 ui,
                 targets,
                 [x + 20.0, footer_y, back_w, footer_h],
-                "Back",
+                "رجوع",
                 Action::Account,
                 false,
             );
@@ -823,7 +961,7 @@ impl Login {
                 ui,
                 targets,
                 [x + 28.0 + back_w, footer_y, w - 48.0 - back_w, footer_h],
-                "Use offline account",
+                "استخدام حساب دون اتصال",
                 Action::SelectOffline,
                 true,
             );
@@ -880,9 +1018,9 @@ impl Login {
             card[1] + 60.0,
             login_muted(),
             if self.signed_in {
-                "Microsoft · Connected"
+                "Microsoft · متصل"
             } else {
-                "Microsoft · Not connected"
+                "Microsoft · غير متصل"
             },
         );
 
@@ -905,7 +1043,7 @@ impl Login {
                 x + 34.0,
                 row_y + 11.0,
                 login_accent(),
-                "SIGN-IN CODE",
+                "رمز تسجيل الدخول",
             );
             ui.text(
                 Face::SemiBold,
@@ -922,7 +1060,7 @@ impl Login {
                     ui,
                     targets,
                     [x + 20.0, row_y, half, footer_h],
-                    "Copy code",
+                    "نسخ الرمز",
                     Action::CopyLoginCode,
                     false,
                 );
@@ -930,7 +1068,7 @@ impl Login {
                     ui,
                     targets,
                     [x + 32.0 + half, row_y, half, footer_h],
-                    "Open browser",
+                    "فتح المتصفح",
                     Action::LoginLink,
                     false,
                 );
@@ -938,14 +1076,14 @@ impl Login {
             }
         } else {
             let text = if self.signed_in {
-                "Your account is saved on this device. Sessions renew automatically."
+                "حسابك محفوظ على هذا الجهاز، وتتجدد الجلسات تلقائيًا."
             } else {
-                "You sign in inside Microsoft's browser; this app never sees your password."
+                "سجّل الدخول عبر متصفح Microsoft؛ لن يطّلع هذا التطبيق على كلمة مرورك."
             };
             row_y = paragraph(ui, x + 20.0, row_y, w - 40.0, text, login_muted(), 2) + 8.0;
         }
         let message = if matches!(&self.state, Some(SignInState::Starting)) {
-            "Requesting a sign-in code..."
+            "جارٍ طلب رمز تسجيل الدخول..."
         } else {
             self.message.as_str()
         };
@@ -968,19 +1106,19 @@ impl Login {
                 ui,
                 targets,
                 [x + 20.0, row_y, w - 40.0, footer_h],
-                "Request Minecraft API approval",
+                "طلب الموافقة على Minecraft API",
                 Action::ReviewApp,
                 false,
             );
         }
         let (label, action) = if matches!(&self.state, Some(SignInState::Code(_))) {
-            ("Copy code and open browser", Action::LoginLink)
+            ("نسخ الرمز وفتح المتصفح", Action::LoginLink)
         } else if self.pending() {
-            ("Restart browser sign-in", Action::SignIn)
+            ("إعادة بدء تسجيل الدخول بالمتصفح", Action::SignIn)
         } else if self.signed_in {
-            ("Switch Microsoft account", Action::SignIn)
+            ("تبديل حساب Microsoft", Action::SignIn)
         } else {
-            ("Sign in with browser", Action::SignIn)
+            ("تسجيل الدخول عبر المتصفح", Action::SignIn)
         };
         button(
             ui,
@@ -995,16 +1133,16 @@ impl Login {
             ui,
             targets,
             [x + 20.0, sec_footer_y, half, footer_h],
-            "Device code",
+            "رمز الجهاز",
             Action::DeviceSignIn,
             false,
         );
         let (second_label, second_action) = if self.pending() {
-            ("Cancel", Action::CancelLogin)
+            ("إلغاء", Action::CancelLogin)
         } else if self.profile.is_some() {
-            ("Sign out", Action::SignOut)
+            ("تسجيل الخروج", Action::SignOut)
         } else {
-            ("Back", Action::Account)
+            ("رجوع", Action::Account)
         };
         button(
             ui,
@@ -1039,6 +1177,12 @@ fn is_error_message(message: &str) -> bool {
         || lower.contains("timed out")
         || lower.contains("incorrect")
         || lower.contains("wrong")
+        || message.contains("تعذّر")
+        || message.contains("فشل")
+        || message.contains("رفض")
+        || message.contains("منته")
+        || message.contains("غير متاح")
+        || message.contains("كثيرة")
 }
 
 fn status_banner(ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, message: &str, is_error: bool) {
