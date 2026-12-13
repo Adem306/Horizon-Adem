@@ -433,6 +433,15 @@ class LauncherOverhaulTests(unittest.TestCase):
         self.assertIn('"دون اتصال"', login)
         self.assertIn('"الحسابات المحفوظة"', login)
         self.assertIn("fn login_message_ar(", login)
+        self.assertIn('"مكتبة المحتوى"', launcher_pages)
+        self.assertIn('"مدير ملفات الملف الشخصي"', launcher_pages)
+        self.assertIn('"ابحث عن المودات والحزم والشيدرز المثبتة...', launcher_pages)
+        self.assertIn('"الكل"', catalog)
+        self.assertIn('"ترتيب: الاسم"', catalog)
+        self.assertIn('("", "الجذر")', doc_store)
+        self.assertIn('("saves", "العوالم")', doc_store)
+        self.assertIn('"استيراد مجلد"', launcher_pages)
+        self.assertIn('"الاحتفاظ بالنسختين"', documents)
 
         # 8 & 9. DPI scaling & EditText / single-line hint redesign
         self.assertIn("(pw / 880.0).min(ph / 440.0)", ui_theme)
@@ -990,9 +999,9 @@ class LauncherOverhaulTests(unittest.TestCase):
 
         # 9. Material 3 [Importing...] dialog with progress bar
         doc_src = _read_repo_file("crates/horizon-client/src/android/documents.rs")
-        self.assertIn("[Importing...]", doc_src)
+        self.assertIn("جارٍ الاستيراد...", doc_src)
         self.assertIn("pb_w * fill_ratio", doc_src)
-        self.assertIn("Importing folder...", doc_src)
+        self.assertIn("جارٍ استيراد المجلد...", doc_src)
 
 
     def test_icons_atlas_partition_missing_glyphs_and_security_hardening(self):
@@ -1050,7 +1059,7 @@ class LauncherOverhaulTests(unittest.TestCase):
         self.assertIn("horizon-mixin.toml", jar_transpiler)
 
         documents = (ROOT / "crates/horizon-client/src/android/documents.rs").read_text(encoding="utf-8")
-        self.assertIn('notice("Import cancelled", false);', documents)
+        self.assertIn('notice("تم إلغاء الاستيراد.", false);', documents)
         self.assertIn("s.working = false;", documents)
 
         audio = (ROOT / "crates/horizon-client-render/src/audio.rs").read_text(encoding="utf-8")

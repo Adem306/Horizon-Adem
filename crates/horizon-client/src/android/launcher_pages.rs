@@ -3128,9 +3128,9 @@ impl Launcher {
             header_y + 2.0,
             my3_text(),
             if self.catalog.installed_sub_tab == InstalledSubTab::Library {
-                "Content Library"
+                "مكتبة المحتوى"
             } else {
-                "Profile File Manager"
+                "مدير ملفات الملف الشخصي"
             },
         );
 
@@ -3147,7 +3147,7 @@ impl Launcher {
             lib_rect,
             0,
             2,
-            "Library",
+            "المكتبة",
             self.catalog.installed_sub_tab == InstalledSubTab::Library,
             Some(Icon::Installed),
         );
@@ -3157,7 +3157,7 @@ impl Launcher {
             fm_rect,
             1,
             2,
-            "File Manager",
+            "مدير الملفات",
             self.catalog.installed_sub_tab == InstalledSubTab::FileManager,
             Some(Icon::Folder),
         );
@@ -3177,7 +3177,7 @@ impl Launcher {
                 34.0,
                 "",
                 &self.catalog.installed_query,
-                "Search installed mods, packs & shaders...",
+                "ابحث عن المودات والحزم والشيدرز المثبتة...",
                 self.catalog.editing == Some("installed_search"),
             );
             self.targets
@@ -3220,7 +3220,7 @@ impl Launcher {
                     .filter(|item| filter.matches(item.kind))
                     .count();
                 let lbl = if compact && filter == InstalledFilter::Packs {
-                    format!("Packs ({count})")
+                    format!("الحزم ({count})")
                 } else {
                     format!("{} ({count})", filter.label())
                 };
@@ -3291,16 +3291,16 @@ impl Launcher {
                     top + 18.0,
                     my3_text(),
                     if self.catalog.local.is_empty() {
-                        "No local add-ons installed yet"
+                        "لا توجد إضافات محلية مثبتة بعد"
                     } else {
-                        "No installed add-ons match your filter"
+                        "لا توجد إضافات مثبتة تطابق عوامل التصفية"
                     },
                 );
                 ui.hint_line(
                     content_x + 74.0,
                     top + 42.0,
                     (content_w - 92.0).max(80.0),
-                    "Import .hmod/.jar mods, .zip resource packs, or shader packs — or browse files in File Manager.",
+                    "استورد مودات .hmod أو .jar، وحزم موارد .zip أو حزم الشيدرز، أو تصفح الملفات في مدير الملفات.",
                     my3_muted(),
                 );
                 let cta_y = top + card_h - 46.0;
@@ -3309,7 +3309,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     [content_x + 20.0, cta_y, cta_w, 34.0],
-                    "Import Mod",
+                    "استيراد مود",
                     Action::Import(Kind::Mods),
                     true,
                 );
@@ -3317,7 +3317,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     [content_x + 28.0 + cta_w, cta_y, cta_w, 34.0],
-                    "Import Pack",
+                    "استيراد حزمة",
                     Action::Import(Kind::Packs),
                     false,
                 );
@@ -3325,7 +3325,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     [content_x + 36.0 + cta_w * 2.0, cta_y, cta_w, 34.0],
-                    "File Manager",
+                    "مدير الملفات",
                     Action::SetInstalledSubTab(InstalledSubTab::FileManager),
                     false,
                 );
@@ -3442,9 +3442,8 @@ impl Launcher {
                     );
                 }
 
-                // Status badge pill ("ACTIVE" vs "OFF")
-                let status_str = if item.enabled { "ACTIVE" } else { "OFF" };
-                let status_w = if item.enabled { 48.0 } else { 34.0 };
+                let status_str = if item.enabled { "مفعّل" } else { "معطّل" };
+                let status_w = 56.0;
                 let text_x = content_x + 64.0;
                 let max_title_w = (content_w - 280.0 - status_w).max(60.0);
                 let fitted_title = ui.fit_text(Face::SemiBold, 14.5, &item.title, max_title_w);
@@ -3501,7 +3500,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     export_r,
-                    "Export",
+                    "تصدير",
                     Action::ExportLocal(orig_idx),
                     false,
                 );
@@ -3509,7 +3508,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     delete_r,
-                    "Delete",
+                    "حذف",
                     Action::DeleteLocal(orig_idx),
                     false,
                 );
@@ -3562,7 +3561,7 @@ impl Launcher {
             ui,
             &mut self.targets,
             [btn1_x, nav_y, imp_btn_w, nav_h],
-            "Import",
+            "استيراد",
             Action::FmImportHere,
             false,
         );
@@ -3570,7 +3569,7 @@ impl Launcher {
             ui,
             &mut self.targets,
             [btn2_x, nav_y, imp_fld_w, nav_h],
-            "Import Folder",
+            "استيراد مجلد",
             Action::FmImportFolderHere,
             true,
         );
@@ -3578,7 +3577,7 @@ impl Launcher {
             ui,
             &mut self.targets,
             [btn3_x, nav_y, new_folder_w, nav_h],
-            "+ Folder",
+            "+ مجلد",
             Action::FmOpenNewFolder,
             false,
         );
@@ -3650,7 +3649,7 @@ impl Launcher {
             }
         }
 
-        // Row 2: Quick Root Folder Pills (Root, Worlds, Mods, Packs, Shaders, Controls, Shots, Reports)
+        // Row 2: Quick root folder shortcuts.
         let root_y = 136.0 + slide_y;
         let root_dirs = crate::document_store::FM_ROOT_DIRS;
         let r_gap = 4.0;
@@ -3684,14 +3683,14 @@ impl Launcher {
             .as_ref()
             .map_or(0, |(v, _)| v.len());
         let paste_label = if clip_count > 0 {
-            format!("Paste ({clip_count})")
+            format!("لصق ({clip_count})")
         } else {
-            "Paste".into()
+            "لصق".into()
         };
         let del_label = if sel_count > 0 {
-            format!("Delete ({sel_count})")
+            format!("حذف ({sel_count})")
         } else {
-            "Delete".into()
+            "حذف".into()
         };
         let has_dir_sel = self.catalog.fm_selected.iter().any(|rel| {
             self.catalog
@@ -3700,17 +3699,17 @@ impl Launcher {
                 .any(|e| e.is_dir && &e.rel_path == rel)
         });
         let export_lbl = if has_dir_sel {
-            "Export Folder".to_string()
+            "تصدير مجلد".to_string()
         } else {
-            "Export".to_string()
+            "تصدير".to_string()
         };
         let tools: [(&str, Action, bool); 8] = [
-            ("All", Action::FmSelectAll, false),
-            ("Clear", Action::FmClearSelection, false),
-            ("Copy", Action::FmCopy, sel_count > 0),
-            ("Cut", Action::FmCut, sel_count > 0),
+            ("تحديد الكل", Action::FmSelectAll, false),
+            ("إلغاء التحديد", Action::FmClearSelection, false),
+            ("نسخ", Action::FmCopy, sel_count > 0),
+            ("قص", Action::FmCut, sel_count > 0),
             (&paste_label, Action::FmPaste, clip_count > 0),
-            ("Rename", Action::FmOpenRenameSelected, sel_count == 1),
+            ("إعادة تسمية", Action::FmOpenRenameSelected, sel_count == 1),
             (&export_lbl, Action::FmExportSelected, sel_count > 0),
             (&del_label, Action::FmRequestDeleteSelected, sel_count > 0),
         ];
@@ -3742,13 +3741,13 @@ impl Launcher {
                 content_x + 54.0,
                 top + 18.0,
                 my3_text(),
-                "This folder is empty",
+                "هذا المجلد فارغ",
             );
             ui.hint_line(
                 content_x + 54.0,
                 top + 40.0,
                 (content_w - 72.0).max(80.0),
-                "Use Import to copy files from Android storage, + Folder to create a directory, or Paste from clipboard.",
+                "استخدم «استيراد» لنسخ الملفات من مساحة تخزين Android، أو «+ مجلد» لإنشاء مجلد، أو «لصق» من الحافظة.",
                 my3_muted(),
             );
             return;
@@ -3829,18 +3828,18 @@ impl Launcher {
             }
 
             let (entry_icon, type_tag, tag_col) = if entry.is_dir {
-                (Icon::Folder, "DIR", my3_accent())
+                (Icon::Folder, "مجلد", my3_accent())
             } else if entry.name.ends_with(".hmod")
                 || entry.name.ends_with(".jar")
                 || entry.name.ends_with(".mod.json")
             {
-                (Icon::Mods, "MOD", my3_accent())
+                (Icon::Mods, "مود", my3_accent())
             } else if entry.name.ends_with(".hshader") {
-                (Icon::Shaders, "SHD", mc_diamond_accent())
+                (Icon::Shaders, "شيدر", mc_diamond_accent())
             } else if entry.name.ends_with(".zip") {
                 (Icon::Packs, "ZIP", mc_diamond_accent())
             } else {
-                (Icon::FileText, "FILE", my3_muted())
+                (Icon::FileText, "ملف", my3_muted())
             };
             ui.rounded(
                 content_x + 44.0,
@@ -3882,7 +3881,7 @@ impl Launcher {
                 ui.centered_fit(Face::SemiBold, 9.5, [bx, y + 8.0, badge_w, 18.0], tag_col, type_tag);
             }
             let meta_line = if entry.is_dir {
-                format!("Folder  •  {} item(s)  •  Tap to open", entry.size_bytes)
+                format!("مجلد • {} عنصر • اضغط للفتح", entry.size_bytes)
             } else {
                 format!(
                     "{}  •  {}  •  {}",
@@ -3908,7 +3907,7 @@ impl Launcher {
                 ui,
                 &mut self.targets,
                 exp_r,
-                "Export",
+                "تصدير",
                 Action::FmExportSingle(idx),
                 false,
             );
@@ -3916,7 +3915,7 @@ impl Launcher {
                 ui,
                 &mut self.targets,
                 info_r,
-                "Details",
+                "التفاصيل",
                 Action::FmOpenDetails(idx),
                 false,
             );
@@ -3924,7 +3923,7 @@ impl Launcher {
                 ui,
                 &mut self.targets,
                 ren_r,
-                "Rename",
+                "إعادة تسمية",
                 Action::FmOpenRename(idx),
                 false,
             );
@@ -3932,7 +3931,7 @@ impl Launcher {
                 ui,
                 &mut self.targets,
                 del_r,
-                "Delete",
+                "حذف",
                 Action::FmRequestDeleteSingle(idx),
                 false,
             );
@@ -3987,9 +3986,9 @@ impl Launcher {
                     horizon_client::ui_theme::active_theme().danger,
                 );
                 let title = if paths.len() == 1 {
-                    "Delete selected item?".to_owned()
+                    "هل تريد حذف العنصر المحدد؟".to_owned()
                 } else {
-                    format!("Delete {} selected items?", paths.len())
+                    format!("هل تريد حذف {} عناصر محددة؟", paths.len())
                 };
                 ui.text(
                     Face::SemiBold,
@@ -4013,7 +4012,7 @@ impl Launcher {
                     mx + 20.0,
                     my + 82.0,
                     mw - 40.0,
-                    "This permanently deletes the selected file(s) from this profile and cannot be undone.",
+                    "سيؤدي هذا إلى حذف الملفات المحددة نهائيًا من هذا الملف الشخصي، ولا يمكن التراجع عن ذلك.",
                     my3_muted(),
                 );
                 let bw = (mw - 52.0) * 0.5;
@@ -4021,7 +4020,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     [mx + 20.0, my + mh - 60.0, bw, 44.0],
-                    "Cancel",
+                    "إلغاء",
                     Action::FmCloseModal,
                     false,
                 );
@@ -4029,7 +4028,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     [mx + 32.0 + bw, my + mh - 60.0, bw, 44.0],
-                    "Confirm Delete",
+                    "تأكيد الحذف",
                     Action::FmConfirmDelete,
                     true,
                 );
@@ -4050,13 +4049,13 @@ impl Launcher {
                     mx + 20.0,
                     my + 16.0,
                     my3_text(),
-                    "Rename File or Folder",
+                    "إعادة تسمية ملف أو مجلد",
                 );
                 ui.hint_line(
                     mx + 20.0,
                     my + 44.0,
                     mw - 40.0,
-                    &format!("Target: /{target_rel} (Slashes and '..' are rejected)"),
+                    &format!("العنصر: /{target_rel} (لا يُسمح بالشرطات أو '..')"),
                     my3_muted(),
                 );
                 let field_r = ui.text_field(
@@ -4064,9 +4063,9 @@ impl Launcher {
                     my + 72.0,
                     mw - 40.0,
                     50.0,
-                    "NEW NAME",
+                    "الاسم الجديد",
                     &self.catalog.fm_input_text,
-                    "Enter new filename",
+                    "أدخل اسم الملف الجديد",
                     self.catalog.editing == Some("fm_rename"),
                 );
                 self.targets.push((field_r, Action::Field("fm_rename")));
@@ -4075,7 +4074,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     [mx + 20.0, my + mh - 60.0, bw, 44.0],
-                    "Cancel",
+                    "إلغاء",
                     Action::FmCloseModal,
                     false,
                 );
@@ -4083,7 +4082,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     [mx + 32.0 + bw, my + mh - 60.0, bw, 44.0],
-                    "Save Name",
+                    "حفظ الاسم",
                     Action::FmSubmitRename,
                     true,
                 );
@@ -4104,7 +4103,7 @@ impl Launcher {
                     mx + 20.0,
                     my + 16.0,
                     my3_text(),
-                    "Create New Folder",
+                    "إنشاء مجلد جديد",
                 );
                 let loc = if self.catalog.fm_current_dir.is_empty() {
                     "/".to_owned()
@@ -4115,7 +4114,7 @@ impl Launcher {
                     mx + 20.0,
                     my + 44.0,
                     mw - 40.0,
-                    &format!("Location: {loc}"),
+                    &format!("الموقع: {loc}"),
                     my3_muted(),
                 );
                 let field_r = ui.text_field(
@@ -4123,9 +4122,9 @@ impl Launcher {
                     my + 72.0,
                     mw - 40.0,
                     50.0,
-                    "FOLDER NAME",
+                    "اسم المجلد",
                     &self.catalog.fm_input_text,
-                    "Enter folder name",
+                    "أدخل اسم المجلد",
                     self.catalog.editing == Some("fm_new_folder"),
                 );
                 self.targets.push((field_r, Action::Field("fm_new_folder")));
@@ -4134,7 +4133,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     [mx + 20.0, my + mh - 60.0, bw, 44.0],
-                    "Cancel",
+                    "إلغاء",
                     Action::FmCloseModal,
                     false,
                 );
@@ -4142,7 +4141,7 @@ impl Launcher {
                     ui,
                     &mut self.targets,
                     [mx + 32.0 + bw, my + mh - 60.0, bw, 44.0],
-                    "Create Folder",
+                    "إنشاء مجلد",
                     Action::FmSubmitNewFolder,
                     true,
                 );
@@ -4174,7 +4173,7 @@ impl Launcher {
                 );
 
                 let meta_summary = format!(
-                    "Path: /{}  •  Kind: {}  •  Size: {} ({} bytes)  •  Modified: {}",
+                    "المسار: /{} • النوع: {} • الحجم: {} ({} بايت) • آخر تعديل: {}",
                     details.rel_path,
                     details.kind_label,
                     crate::catalog::format_file_size(details.size_bytes),
@@ -4210,7 +4209,7 @@ impl Launcher {
                         ui,
                         &mut self.targets,
                         [mx + 18.0, btn_y, bw, 44.0],
-                        "Rename",
+                        "إعادة تسمية",
                         Action::FmOpenRename(entry_idx),
                         false,
                     );
@@ -4218,7 +4217,7 @@ impl Launcher {
                         ui,
                         &mut self.targets,
                         [mx + 24.0 + bw, btn_y, bw, 44.0],
-                        "Export",
+                        "تصدير",
                         Action::FmExportSingle(entry_idx),
                         false,
                     );
@@ -4226,7 +4225,7 @@ impl Launcher {
                         ui,
                         &mut self.targets,
                         [mx + 30.0 + bw * 2.0, btn_y, bw, 44.0],
-                        "Delete",
+                        "حذف",
                         Action::FmRequestDeleteSingle(entry_idx),
                         false,
                     );
@@ -4234,7 +4233,7 @@ impl Launcher {
                         ui,
                         &mut self.targets,
                         [mx + 36.0 + bw * 3.0, btn_y, bw, 44.0],
-                        "Done",
+                        "تم",
                         Action::FmCloseModal,
                         true,
                     );
@@ -4243,7 +4242,7 @@ impl Launcher {
                         ui,
                         &mut self.targets,
                         [mx + mw - 134.0, btn_y, 116.0, 44.0],
-                        "Close",
+                        "إغلاق",
                         Action::FmCloseModal,
                         true,
                     );

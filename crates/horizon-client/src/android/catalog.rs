@@ -607,10 +607,10 @@ impl InstalledFilter {
     pub const ALL: [Self; 4] = [Self::All, Self::Mods, Self::Packs, Self::Shaders];
     pub fn label(self) -> &'static str {
         match self {
-            Self::All => "All",
-            Self::Mods => "Mods",
-            Self::Packs => "Resource Packs",
-            Self::Shaders => "Shaders",
+            Self::All => "الكل",
+            Self::Mods => "المودات",
+            Self::Packs => "حزم الموارد",
+            Self::Shaders => "الشيدرز",
         }
     }
     pub fn matches(self, kind: horizon_client::content_files::Kind) -> bool {
@@ -635,10 +635,10 @@ pub enum InstalledSort {
 impl InstalledSort {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Name => "Sort: Name",
-            Self::Type => "Sort: Type",
-            Self::Size => "Sort: Size",
-            Self::Status => "Sort: Status",
+            Self::Name => "ترتيب: الاسم",
+            Self::Type => "ترتيب: النوع",
+            Self::Size => "ترتيب: الحجم",
+            Self::Status => "ترتيب: الحالة",
         }
     }
     pub fn next(self) -> Self {
@@ -859,7 +859,7 @@ impl Catalog {
                             enabled,
                             size_bytes: 0,
                             badge: "MOD",
-                            subtitle: format!("Ported Mod Folder  •  horizon-mods/{name}"),
+                            subtitle: format!("مجلد مود مُرحّل • horizon-mods/{name}"),
                         });
                     }
                     continue;
@@ -894,20 +894,20 @@ impl Catalog {
                     horizon_client::content_files::Kind::Shaders => "SHADER",
                 };
                 let ext_tag = if name.ends_with(".hmod") {
-                    "Horizon Mod (.hmod)"
+                    "مود Horizon (.hmod)"
                 } else if name.ends_with(".jar") {
                     let stem = name.strip_suffix(".jar").unwrap_or(&name);
                     let cid = horizon_client::jar_transpiler::sanitize_mod_id(stem);
                     if !game.join("horizon-mods").join(format!("{cid}.hmod")).is_file() {
                         let _ = horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(&entry.path(), &game);
                     }
-                    "Java Mod (.jar -> .hmod)"
+                    "مود Java (.jar إلى .hmod)"
                 } else if name.ends_with(".hshader") {
-                    "Horizon Shader (.hshader)"
+                    "شيدر Horizon (.hshader)"
                 } else if kind == horizon_client::content_files::Kind::Shaders {
-                    "Shader Pack (.zip)"
+                    "حزمة شيدرز (.zip)"
                 } else {
-                    "Resource Pack (.zip)"
+                    "حزمة موارد (.zip)"
                 };
                 let subtitle = format!("{ext_tag}  •  {}  •  {name}", format_file_size(size_bytes));
                 let clean_title = name
@@ -956,7 +956,7 @@ impl Catalog {
             let full_path = game.join(&e.file);
             let size_bytes = std::fs::metadata(&full_path).map(|m| m.len()).unwrap_or(0);
             let subtitle = format!(
-                "Mod Package ({})  •  {}  •  {}",
+                "حزمة مود ({}) • {} • {}",
                 e.number,
                 format_file_size(size_bytes),
                 file_name
@@ -1021,7 +1021,7 @@ impl Catalog {
                     size_bytes,
                     badge: "MOD",
                     subtitle: format!(
-                        "Horizon Mod (.hmod)  •  {}  •  {name}",
+                        "مود Horizon (.hmod) • {} • {name}",
                         format_file_size(size_bytes)
                     ),
                 });
@@ -1039,7 +1039,7 @@ impl Catalog {
                         enabled: true,
                         size_bytes: 0,
                         badge: "MOD",
-                        subtitle: format!("Built-in Horizon Mod  •  {b_desc}  •  {b_id}"),
+                        subtitle: format!("مود مدمج من Horizon • {b_desc} • {b_id}"),
                     });
                 }
             }
@@ -1072,7 +1072,7 @@ impl Catalog {
                     .is_file();
                 if has_native_hmod && has_hmod {
                     item.subtitle = format!(
-                        "Horizon Mod (.hmod)  •  {}  •  {canon_id}.hmod",
+                        "مود Horizon (.hmod) • {} • {canon_id}.hmod",
                         format_file_size(item.size_bytes)
                     );
                 }
@@ -1257,14 +1257,14 @@ impl Catalog {
 
     pub fn fm_copy_or_cut(&mut self, home: &Path, is_cut: bool) {
         if self.fm_selected.is_empty() {
-            self.status = "Select one or more files or folders first.".into();
+            self.status = "حدد ملفًا أو مجلدًا واحدًا على الأقل أولًا.".into();
             return;
         }
         let game = self.config.game_home(home);
         let mut paths = Vec::new();
         for rel in &self.fm_selected {
             if is_cut && crate::document_store::is_protected_root_folder(rel) {
-                self.status = format!("Built-in root folder '{rel}' cannot be moved.");
+                self.status = format!("لا يمكن نقل مجلد الجذر المحمي «{rel}».");
                 return;
             }
             match crate::document_store::resolve_fm_path(home, &game, rel) {
@@ -1278,14 +1278,14 @@ impl Catalog {
         let count = paths.len();
         self.fm_clipboard = Some((paths, is_cut));
         self.status = format!(
-            "{} {count} item(s) to clipboard. Open destination folder and tap Paste.",
-            if is_cut { "Cut" } else { "Copied" }
+            "{} {count} عنصر إلى الحافظة. افتح مجلد الوجهة واضغط «لصق».",
+            if is_cut { "قُصّ" } else { "نُسخ" }
         );
     }
 
     pub fn fm_paste_here(&mut self, home: &Path) {
         let Some((sources, is_cut)) = self.fm_clipboard.clone() else {
-            self.status = "Clipboard is empty.".into();
+            self.status = "الحافظة فارغة.".into();
             return;
         };
         let game = self.config.game_home(home);
@@ -1296,8 +1296,8 @@ impl Catalog {
                 }
                 self.fm_selected.clear();
                 self.status = format!(
-                    "{} {count} item(s) into '/{}'.",
-                    if is_cut { "Moved" } else { "Pasted" },
+                    "{} {count} عنصر إلى «/{}».",
+                    if is_cut { "نُقل" } else { "لُصق" },
                     self.fm_current_dir
                 );
                 self.refresh(home);
@@ -1316,7 +1316,7 @@ impl Catalog {
         match crate::document_store::fm_delete(home, &game, &paths) {
             Ok(count) => {
                 self.fm_selected.clear();
-                self.status = format!("Deleted {count} item(s).");
+                self.status = format!("تم حذف {count} عنصر.");
                 self.refresh(home);
             }
             Err(e) => {
@@ -1337,7 +1337,7 @@ impl Catalog {
                 self.editing = None;
                 self.fm_selected.clear();
                 crate::platform::hide();
-                self.status = format!("Renamed to '{new_name}'.");
+                self.status = format!("تمت إعادة التسمية إلى «{new_name}».");
                 self.refresh(home);
             }
             Err(e) => {
@@ -1357,7 +1357,7 @@ impl Catalog {
                 self.fm_modal = None;
                 self.editing = None;
                 crate::platform::hide();
-                self.status = format!("Created folder '{folder_name}'.");
+                self.status = format!("تم إنشاء المجلد «{folder_name}».");
                 self.refresh(home);
             }
             Err(e) => {
@@ -2275,7 +2275,7 @@ impl Catalog {
                         let _ = horizon_client::jar_transpiler::install_builtin_horizon_mod(bid, &game);
                     }
                     on.save(&game);
-                    self.status = "Mod updated and ready in-game".into();
+                    self.status = "تم تحديث المود وأصبح جاهزًا داخل اللعبة.".into();
                     self.refresh(home);
                     return;
                 }
@@ -2323,7 +2323,7 @@ impl Catalog {
                 settings.save(&path);
             }
         }
-        self.status = "Selection saved for the next game launch".into();
+        self.status = "حُفظ الاختيار ليُطبّق عند تشغيل اللعبة التالية.".into();
         self.refresh(home);
     }
     pub fn remove_local(&mut self, home: &Path) {
@@ -2345,7 +2345,7 @@ impl Catalog {
                 let target = game.join(&item.file);
                 let meta = std::fs::symlink_metadata(&target).map_err(|e| e.to_string())?;
                 if meta.file_type().is_symlink() {
-                    return Err("Refusing a redirected content path".into());
+                    return Err("رُفض استخدام مسار محتوى معاد التوجيه.".into());
                 }
                 if meta.is_dir() {
                     std::fs::remove_dir_all(&target).map_err(|e| e.to_string())?;
@@ -2384,7 +2384,7 @@ impl Catalog {
                 return Ok(());
             }
             if !horizon_client::content_files::plain_name(&item.file) {
-                return Err("Invalid content filename".into());
+                return Err("اسم ملف المحتوى غير صالح.".into());
             }
             let dir = game.join(item.kind.folder());
             if std::fs::symlink_metadata(&dir)
@@ -2392,13 +2392,13 @@ impl Catalog {
                 .file_type()
                 .is_symlink()
             {
-                return Err("Refusing a redirected content directory".into());
+                return Err("رُفض استخدام مجلد محتوى معاد التوجيه.".into());
             }
             let target = dir.join(&item.file);
             let meta = std::fs::symlink_metadata(&target).map_err(|e| e.to_string())?;
             if !meta.is_file() || meta.file_type().is_symlink() {
                 return Err(
-                    "Only an explicitly selected regular add-on file can be removed".into(),
+                    "يمكن حذف ملف الإضافة العادي المحدد صراحةً فقط.".into(),
                 );
             }
             std::fs::remove_file(target).map_err(|e| e.to_string())?;
@@ -2447,7 +2447,7 @@ impl Catalog {
             Ok(())
         })();
         self.status = match result {
-            Ok(()) => format!("Removed {}", item.title),
+            Ok(()) => format!("تم حذف {}", item.title),
             Err(e) => e,
         };
         self.refresh(home);

@@ -117,7 +117,7 @@ fn imported(text: impl Into<String>, kind: Kind) {
 pub fn poll() -> Option<Notice> {
     if crate::document_provider::take_changes() {
         return Some(Notice {
-            text: "Content files changed. Reload packs to apply.".into(),
+            text: "تغيرت ملفات المحتوى. أعد تحميل الحزم لتطبيق التغييرات.".into(),
             changed: true,
             kind: None,
         });
@@ -131,17 +131,17 @@ pub fn poll() -> Option<Notice> {
 
 pub fn begin(kind: Kind, home: PathBuf) -> std::result::Result<(), String> {
     if busy() {
-        return Err("Finish or cancel the current import first".into());
+        return Err("أكمل عملية الاستيراد الحالية أو ألغها أولًا.".into());
     }
     CANCEL.store(false, Ordering::Relaxed);
     crate::platform::hide();
     let cache = crate::platform::cache_dir()
-        .ok_or("Could not access the Android import cache")?
+        .ok_or("تعذّر الوصول إلى ذاكرة استيراد Android المؤقتة")?
         .join("content-imports");
     {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
-        s.status_title = format!("Select {} file...", kind.label());
-        s.status_detail = "Waiting for Android file picker...".into();
+        s.status_title = format!("اختر ملف {}...", kind.label());
+        s.status_detail = "بانتظار أداة اختيار الملفات في Android...".into();
         s.progress = Some(0.08);
         s.request = Some(Request {
             kind,
@@ -155,10 +155,10 @@ pub fn begin(kind: Kind, home: PathBuf) -> std::result::Result<(), String> {
         });
     }
     if !crate::native_ime::pick_document() {
-        picker_failed("Android document picker is unavailable");
-        return Err("Android document picker is unavailable".into());
+        picker_failed("أداة اختيار المستندات في Android غير متاحة");
+        return Err("أداة اختيار المستندات في Android غير متاحة".into());
     }
-    notice(format!("Choose a {} file", kind.label()), false);
+    notice(format!("اختر ملف {}.", kind.label()), false);
     Ok(())
 }
 
@@ -211,17 +211,17 @@ pub fn begin_appearance(
 /// Opens Android's `ACTION_OPEN_DOCUMENT` picker to import a file directly into `target_dir`.
 pub fn begin_into_dir(target_dir: PathBuf) -> std::result::Result<(), String> {
     if busy() {
-        return Err("Finish or cancel the current import first".into());
+        return Err("أكمل عملية الاستيراد الحالية أو ألغها أولًا.".into());
     }
     CANCEL.store(false, Ordering::Relaxed);
     crate::platform::hide();
     let cache = crate::platform::cache_dir()
-        .ok_or("Could not access the Android import cache")?
+        .ok_or("تعذّر الوصول إلى ذاكرة استيراد Android المؤقتة")?
         .join("file-manager-imports");
     {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
-        s.status_title = "Importing file...".into();
-        s.status_detail = "Choose a file in Android file picker (or tap Cancel)...".into();
+        s.status_title = "جارٍ استيراد الملف...".into();
+        s.status_detail = "اختر ملفًا من أداة ملفات Android أو اضغط «إلغاء»...".into();
         s.progress = Some(0.08);
         s.request = Some(Request {
             kind: Kind::Packs,
@@ -235,27 +235,27 @@ pub fn begin_into_dir(target_dir: PathBuf) -> std::result::Result<(), String> {
         });
     }
     if !crate::native_ime::pick_document() {
-        picker_failed("Android document picker is unavailable");
-        return Err("Android document picker is unavailable".into());
+        picker_failed("أداة اختيار المستندات في Android غير متاحة");
+        return Err("أداة اختيار المستندات في Android غير متاحة".into());
     }
-    notice("Choose a file to import into this folder", false);
+    notice("اختر ملفًا لاستيراده إلى هذا المجلد.", false);
     Ok(())
 }
 
 /// Opens Android's `ACTION_OPEN_DOCUMENT_TREE` picker to import an entire folder with its name directly into `target_dir`.
 pub fn begin_folder_into_dir(target_dir: PathBuf) -> std::result::Result<(), String> {
     if busy() {
-        return Err("Finish or cancel the current import first".into());
+        return Err("أكمل عملية الاستيراد الحالية أو ألغها أولًا.".into());
     }
     CANCEL.store(false, Ordering::Relaxed);
     crate::platform::hide();
     let cache = crate::platform::cache_dir()
-        .ok_or("Could not access the Android import cache")?
+        .ok_or("تعذّر الوصول إلى ذاكرة استيراد Android المؤقتة")?
         .join("file-manager-imports");
     {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
-        s.status_title = "Importing folder...".into();
-        s.status_detail = "Select world/folder in Android picker (or tap Cancel)...".into();
+        s.status_title = "جارٍ استيراد المجلد...".into();
+        s.status_detail = "اختر عالمًا أو مجلدًا من أداة Android أو اضغط «إلغاء»...".into();
         s.progress = Some(0.08);
         s.request = Some(Request {
             kind: Kind::Packs,
@@ -269,10 +269,10 @@ pub fn begin_folder_into_dir(target_dir: PathBuf) -> std::result::Result<(), Str
         });
     }
     if !crate::native_ime::pick_document_tree() {
-        picker_failed("Android folder picker is unavailable");
-        return Err("Android folder picker is unavailable".into());
+        picker_failed("أداة اختيار المجلدات في Android غير متاحة");
+        return Err("أداة اختيار المجلدات في Android غير متاحة".into());
     }
-    notice("Choose a folder to import into this directory", false);
+    notice("اختر مجلدًا لاستيراده إلى هذا المجلد.", false);
     Ok(())
 }
 
@@ -365,7 +365,7 @@ pub fn begin_file_export(
     mime_type: String,
 ) -> std::result::Result<(), String> {
     if busy() {
-        return Err("Finish or cancel the current file operation first".into());
+        return Err("أكمل عملية الملفات الحالية أو ألغها أولًا.".into());
     }
     CANCEL.store(false, Ordering::Relaxed);
     crate::platform::hide();
@@ -374,8 +374,8 @@ pub fn begin_file_export(
         .join("file-exports");
     {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
-        s.status_title = format!("Exporting '{suggested_name}'...");
-        s.status_detail = "Select save destination in Android file manager...".into();
+        s.status_title = format!("جارٍ تصدير «{suggested_name}»...");
+        s.status_detail = "اختر وجهة الحفظ في مدير ملفات Android...".into();
         s.progress = Some(0.1);
         s.request = Some(Request {
             kind: Kind::Packs,
@@ -389,11 +389,11 @@ pub fn begin_file_export(
         });
     }
     if !crate::native_ime::create_document(&suggested_name, &mime_type) {
-        picker_failed("Android file save picker is unavailable");
-        return Err("Android file save picker is unavailable".into());
+        picker_failed("أداة حفظ الملفات في Android غير متاحة");
+        return Err("أداة حفظ الملفات في Android غير متاحة".into());
     }
     notice(
-        format!("Select where to save '{suggested_name}' in file manager"),
+        format!("حدد مكان حفظ «{suggested_name}» في مدير الملفات."),
         false,
     );
     Ok(())
@@ -408,12 +408,12 @@ pub fn export_file(
 ) -> std::result::Result<String, String> {
     let meta = std::fs::symlink_metadata(file_path).map_err(|e| e.to_string())?;
     if meta.file_type().is_symlink() || !meta.is_file() {
-        return Err("Only regular files can be exported.".into());
+        return Err("يمكن تصدير الملفات العادية فقط.".into());
     }
     let file_name = file_path
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or("Invalid filename")?;
+        .ok_or("اسم الملف غير صالح")?;
     let lower = file_name.to_ascii_lowercase();
     if lower.ends_with(".png") {
         let _ = crate::gallery::save(file_path);
@@ -440,10 +440,10 @@ pub fn export_file(
         mime.to_owned(),
     ) {
         Ok(()) => Ok(format!(
-            "Select where to save '{file_name}' (also copied to File Manager clipboard for Paste)."
+            "حدد مكان حفظ «{file_name}» (نُسخ أيضًا إلى حافظة مدير الملفات للصقه)."
         )),
         Err(_) => Ok(format!(
-            "Copied '{file_name}' to clipboard — open destination folder and tap Paste."
+            "نُسخ «{file_name}» إلى الحافظة — افتح مجلد الوجهة واضغط «لصق»."
         )),
     }
 }
@@ -464,10 +464,10 @@ pub fn export_folder_prepared(
         "application/zip".into(),
     ) {
         Ok(()) => format!(
-            "Created '{zip_name}'. Choose where to save it, or open any folder here and tap Paste."
+            "أُنشئ «{zip_name}». اختر مكان حفظه أو افتح مجلدًا هنا واضغط «لصق»."
         ),
         Err(_) => format!(
-            "Created '{zip_name}' on clipboard — select any destination folder and tap Paste."
+            "أُنشئ «{zip_name}» ووُضع في الحافظة — حدد مجلد الوجهة واضغط «لصق»."
         ),
     };
     Ok((zip_path, zip_name, msg))
@@ -509,10 +509,10 @@ pub extern "system" fn document_result(
                     false,
                 );
             } else {
-                notice("Export cancelled", false);
+                notice("تم إلغاء التصدير.", false);
             }
         } else {
-            notice("Import cancelled", false);
+            notice("تم إلغاء الاستيراد.", false);
         }
         return;
     }
@@ -527,7 +527,7 @@ pub extern "system" fn document_result(
         st.working = false;
         st.progress = None;
         drop(st);
-        notice("Could not read the selected document", false);
+        notice("تعذّرت قراءة المستند المحدد.", false);
         return;
     };
     if !uri.starts_with("content://") || uri.len() > 8192 {
@@ -535,7 +535,7 @@ pub extern "system" fn document_result(
         st.working = false;
         st.progress = None;
         drop(st);
-        notice("Unsupported document URI", false);
+        notice("عنوان المستند المحدد غير مدعوم.", false);
         return;
     }
 
@@ -543,8 +543,8 @@ pub extern "system" fn document_result(
         {
             let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
             st.working = true;
-            st.status_title = "Exporting file...".into();
-            st.status_detail = "Writing archive to chosen location...".into();
+            st.status_title = "جارٍ تصدير الملف...".into();
+            st.status_detail = "جارٍ كتابة الأرشيف في الموقع المحدد...".into();
             st.progress = Some(0.35);
         }
         let spawned = std::thread::Builder::new()
@@ -561,14 +561,14 @@ pub extern "system" fn document_result(
                     let mut output = opened.map_err(|e| e.to_string())?;
                     if let Some((bytes, suggested_name)) = pending.export_bytes {
                         set_progress(
-                            format!("Exporting '{suggested_name}'..."),
-                            format!("Writing {} KiB...", bytes.len() / 1024),
+                            format!("جارٍ تصدير «{suggested_name}»..."),
+                            format!("جارٍ كتابة {} كيلوبايت...", bytes.len() / 1024),
                             Some(0.75),
                         );
                         output.write_all(&bytes)?;
                         output.sync_all()?;
                         notice(
-                            format!("Saved '{suggested_name}' to chosen location."),
+                            format!("تم حفظ «{suggested_name}» في الموقع المحدد."),
                             true,
                         );
                     } else if let Some((src_path, suggested_name)) = pending.export_source_path {
@@ -581,19 +581,19 @@ pub extern "system" fn document_result(
                                 0.6
                             };
                             set_progress(
-                                format!("Exporting '{suggested_name}'..."),
-                                format!("Written {} KiB...", copied / 1024),
+                                format!("جارٍ تصدير «{suggested_name}»..."),
+                                format!("تمت كتابة {} كيلوبايت...", copied / 1024),
                                 Some(ratio),
                             );
                             !CANCEL.load(Ordering::Relaxed)
                         })?;
                         output.sync_all()?;
                         notice(
-                            format!("Saved '{suggested_name}' to chosen location."),
+                            format!("تم حفظ «{suggested_name}» في الموقع المحدد."),
                             true,
                         );
                     } else {
-                        return Err("No pending export data".into());
+                        return Err("لا توجد بيانات تصدير معلّقة.".into());
                     }
                     Ok(())
                 })();
@@ -604,7 +604,7 @@ pub extern "system" fn document_result(
                 }
                 if let Err(error) = result {
                     if !CANCEL.load(Ordering::Relaxed) {
-                        notice(format!("Export failed: {error}"), false);
+                        notice(format!("تعذّر التصدير: {error}"), false);
                     }
                 }
             });
@@ -613,7 +613,7 @@ pub extern "system" fn document_result(
             st.working = false;
             st.progress = None;
             drop(st);
-            notice(format!("Export failed: {error}"), false);
+            notice(format!("تعذّر التصدير: {error}"), false);
         }
         return;
     }
@@ -622,8 +622,8 @@ pub extern "system" fn document_result(
         {
             let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
             st.working = true;
-            st.status_title = "Importing folder...".into();
-            st.status_detail = "Scanning folder structure...".into();
+            st.status_title = "جارٍ استيراد المجلد...".into();
+            st.status_detail = "جارٍ فحص بنية المجلد...".into();
             st.progress = Some(0.05);
         }
         let spawned = std::thread::Builder::new()
@@ -633,7 +633,7 @@ pub extern "system" fn document_result(
                     let mut env = vm.attach_current_thread()?;
                     let target_dir = pending
                         .target_dir
-                        .ok_or_else(|| "No target directory for folder import")?;
+                        .ok_or_else(|| "لا يوجد مجلد وجهة لاستيراد المجلد")?;
                     let copied = crate::document_bridge::copy_tree(
                         &mut env,
                         activity.as_obj(),
@@ -650,8 +650,8 @@ pub extern "system" fn document_result(
                             };
                             let pct = (ratio * 100.0).round() as u32;
                             set_progress(
-                                format!("Importing folder ({done}/{total} files • {pct}%)..."),
-                                format!("Copying: {current_file}"),
+                                format!("جارٍ استيراد المجلد ({done}/{total} ملف • {pct}%)..."),
+                                format!("جارٍ النسخ: {current_file}"),
                                 Some(ratio),
                             );
                             !CANCEL.load(Ordering::Relaxed)
@@ -660,11 +660,11 @@ pub extern "system" fn document_result(
                     if copied.is_err() {
                         let _ = env.exception_clear();
                     }
-                    let folder_name = copied.map_err(|e| format!("Folder copy failed: {e}"))?;
+                    let folder_name = copied.map_err(|e| format!("تعذّر نسخ المجلد: {e}"))?;
                     if let Some(err_msg) = folder_name.strip_prefix("ERROR:") {
                         return Err(err_msg.trim().to_owned().into());
                     }
-                    notice(format!("Imported folder '{folder_name}' successfully!"), true);
+                    notice(format!("تم استيراد المجلد «{folder_name}» بنجاح."), true);
                     Ok(())
                 })();
                 {
@@ -674,7 +674,7 @@ pub extern "system" fn document_result(
                 }
                 if let Err(error) = result {
                     if !CANCEL.load(Ordering::Relaxed) {
-                        notice(format!("Import failed: {error}"), false);
+                        notice(format!("تعذّر الاستيراد: {error}"), false);
                     }
                 }
             });
@@ -683,7 +683,7 @@ pub extern "system" fn document_result(
             st.working = false;
             st.progress = None;
             drop(st);
-            notice(format!("Import failed: {error}"), false);
+            notice(format!("تعذّر الاستيراد: {error}"), false);
         }
         return;
     }
@@ -691,8 +691,8 @@ pub extern "system" fn document_result(
     {
         let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
         st.working = true;
-        st.status_title = "Importing package...".into();
-        st.status_detail = "Reading selected file from Android storage...".into();
+        st.status_title = "جارٍ استيراد الحزمة...".into();
+        st.status_detail = "جارٍ قراءة الملف المحدد من مساحة تخزين Android...".into();
         st.progress = Some(0.15);
     }
     let spawned = std::thread::Builder::new()
@@ -720,7 +720,7 @@ pub extern "system" fn document_result(
             }
             if let Err(error) = result {
                 if !CANCEL.load(Ordering::Relaxed) {
-                    notice(format!("Import failed: {error}"), false);
+                    notice(format!("تعذّر الاستيراد: {error}"), false);
                 }
             }
         });
@@ -729,7 +729,7 @@ pub extern "system" fn document_result(
         st.working = false;
         st.progress = None;
         drop(st);
-        notice(format!("Import failed: {error}"), false);
+        notice(format!("تعذّر الاستيراد: {error}"), false);
     }
 }
 
@@ -768,14 +768,14 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             .file_type()
             .is_symlink()
         {
-            return Err("Refusing a redirected destination folder".into());
+            return Err("رُفض استخدام مجلد وجهة معاد التوجيه.".into());
         }
         std::fs::create_dir_all(&request.cache)?;
         if std::fs::symlink_metadata(&request.cache)?
             .file_type()
             .is_symlink()
         {
-            return Err("Refusing a redirected import cache".into());
+            return Err("رُفض استخدام ذاكرة استيراد مؤقتة معاد توجيهها.".into());
         }
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let staged = request.cache.join(format!(".import-fm-{stamp}.part"));
@@ -791,8 +791,8 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                     0.5
                 };
                 set_progress(
-                    format!("Importing '{name}'..."),
-                    format!("Copied {} KiB...", bytes / 1024),
+                    format!("جارٍ استيراد «{name}»..."),
+                    format!("نُسخ {} كيلوبايت...", bytes / 1024),
                     Some(ratio),
                 );
                 !CANCEL.load(Ordering::Relaxed)
@@ -800,7 +800,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             output.sync_all()?;
             drop(output);
             if CANCEL.load(Ordering::Relaxed) {
-                return Err("Import cancelled".into());
+                return Err("تم إلغاء الاستيراد.".into());
             }
             let lower_name = name.to_ascii_lowercase();
             let in_saves = target_dir
@@ -809,8 +809,8 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                 .is_some_and(|s| s == "saves");
             if in_saves && (lower_name.ends_with(".zip") || lower_name.ends_with(".mcworld")) {
                 set_progress(
-                    format!("Extracting world '{name}'..."),
-                    "Unpacking world archive into saves/...",
+                    format!("جارٍ استخراج العالم «{name}»..."),
+                    "جارٍ فك أرشيف العالم إلى saves/...",
                     Some(0.92),
                 );
                 if let Ok(Some(world_folder)) =
@@ -818,7 +818,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                 {
                     let _ = std::fs::remove_file(&staged);
                     notice(
-                        format!("Imported world '{world_folder}' into Worlds."),
+                        format!("تم استيراد العالم «{world_folder}» إلى العوالم."),
                         true,
                     );
                     return Ok(());
@@ -835,8 +835,8 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                     || lower_name.ends_with(".jar"))
             {
                 set_progress(
-                    format!("Compiling mod '{name}'..."),
-                    "Running real-time Horizon Native Compiler...",
+                    format!("جارٍ تجميع المود «{name}»..."),
+                    "جارٍ تشغيل مترجم Horizon الأصلي...",
                     Some(0.92),
                 );
                 let (mod_id, ext) = content_files::read_mod_archive_id(&staged, &name)?;
@@ -897,7 +897,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                 }
                 on.save(profile_root);
                 imported(
-                    format!("Imported & enabled mod '{canon_name}' ({mod_id})."),
+                    format!("تم استيراد المود «{canon_name}» وتفعيله ({mod_id})."),
                     Kind::Mods,
                 );
                 return Ok(());
@@ -913,7 +913,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                 let _ = std::fs::remove_file(&staged);
             }
             notice(
-                format!("Imported '{final_name}' into current folder."),
+                format!("تم استيراد «{final_name}» إلى المجلد الحالي."),
                 true,
             );
             Ok(())
@@ -944,19 +944,19 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
         return Ok(());
     }
     if !content_files::plain_name(&name) || !request.kind.accepts(&name) {
-        return Err("Selected file has the wrong extension for this folder".into());
+        return Err("امتداد الملف المحدد غير مناسب لهذا المجلد.".into());
     }
     let dir = request.home.join(request.kind.folder());
     std::fs::create_dir_all(&dir)?;
     if std::fs::symlink_metadata(&dir)?.file_type().is_symlink() {
-        return Err("Refusing a redirected content directory".into());
+        return Err("رُفض استخدام مجلد محتوى معاد التوجيه.".into());
     }
     std::fs::create_dir_all(&request.cache)?;
     if std::fs::symlink_metadata(&request.cache)?
         .file_type()
         .is_symlink()
     {
-        return Err("Refusing a redirected import cache".into());
+        return Err("رُفض استخدام ذاكرة استيراد مؤقتة معاد توجيهها.".into());
     }
     for entry in std::fs::read_dir(&request.cache)?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -978,8 +978,8 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                 0.5
             };
             set_progress(
-                format!("Importing {}...", request.kind.label()),
-                format!("Copied {} KiB of '{name}'...", bytes / 1024),
+                format!("جارٍ استيراد {}...", request.kind.label()),
+                format!("نُسخ {} كيلوبايت من «{name}»...", bytes / 1024),
                 Some(ratio),
             );
             !CANCEL.load(Ordering::Relaxed)
@@ -987,8 +987,8 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
         output.sync_all()?;
         drop(output);
         set_progress(
-            format!("Verifying {}...", request.kind.label()),
-            "Validating package manifest and assets...",
+            format!("جارٍ التحقق من {}...", request.kind.label()),
+            "جارٍ فحص بيان الحزمة ومواردها...",
             Some(0.9),
         );
         let native_shader = content_files::validate(&staged, request.kind, &name, || {
@@ -1002,7 +1002,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             fname
         } else if native_shader || name.to_ascii_lowercase().ends_with(".hshader") {
             let pack = horizon_shader_api::Pack::read(&staged)?;
-            horizon_shader_api::check(&pack).map_err(|e| format!("Invalid shader pack: {e:?}"))?;
+            horizon_shader_api::check(&pack).map_err(|e| format!("حزمة الشيدرز غير صالحة: {e:?}"))?;
             let mut path = PathBuf::from(name);
             path.set_extension("hshader");
             path.to_string_lossy().into_owned()
@@ -1010,10 +1010,10 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             name
         };
         if !content_files::plain_name(&name) {
-            return Err("Package has an invalid ID or filename".into());
+            return Err("معرّف الحزمة أو اسم الملف غير صالح.".into());
         }
         if CANCEL.load(Ordering::Relaxed) {
-            return Err("Import cancelled".into());
+            return Err("تم إلغاء الاستيراد.".into());
         }
         let target = dir.join(name);
         if target.exists() {
@@ -1023,7 +1023,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                 target,
             });
             notice(
-                "File already exists: choose Keep both, Replace or Cancel",
+                "الملف موجود بالفعل: اختر «الاحتفاظ بالنسختين» أو «استبدال» أو «إلغاء»",
                 false,
             );
         } else {
@@ -1044,7 +1044,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                     )
                 {
                     transpiled_msg = Some(format!(
-                        "horizon-port-pack: Ported '{}' ({count} mods carried over from {} files) — ready in game!",
+                        "تم تجهيز «{}» ونقل {count} مودات من {} ملفات؛ جاهزة داخل اللعبة.",
                         pack.name,
                         rows.len()
                     ));
@@ -1052,7 +1052,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                     && let Ok(count) = horizon_client::jar_transpiler::install_hpack_modpack(&target, &request.home)
                 {
                     transpiled_msg = Some(format!(
-                        "Installed Horizon Modpack '{mod_id}' ({count} mods enabled) — ready in game!"
+                        "تم تثبيت حزمة مودات Horizon «{mod_id}» وتفعيل {count} مودات؛ جاهزة داخل اللعبة."
                     ));
                 } else if ext == "jar"
                     && let Ok(transpiled) = horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(&target, &request.home)
@@ -1060,7 +1060,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                     on.disabled.remove(&transpiled.id);
                     on.enabled.insert(transpiled.id.clone());
                     transpiled_msg = Some(format!(
-                        "Auto-compiled & enabled '{}' -> {}.hmod ({}) — ready in game!",
+                        "تم تجميع «{}» وتفعيله إلى {}.hmod ({})؛ جاهز داخل اللعبة.",
                         transpiled.title,
                         transpiled.id,
                         transpiled.features.join(", ")
@@ -1071,7 +1071,7 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             imported(
                 transpiled_msg.unwrap_or_else(|| {
                     format!(
-                        "Imported {} into {} and enabled it.",
+                        "تم استيراد {} إلى {} وتفعيله.",
                         target.file_name().unwrap_or_default().to_string_lossy(),
                         request.kind.label()
                     )
@@ -1098,7 +1098,7 @@ pub fn resolve(choice: Choice) {
     };
     if matches!(choice, Choice::Cancel) {
         let _ = std::fs::remove_file(c.staged);
-        notice("Import cancelled", false);
+        notice("تم إلغاء الاستيراد.", false);
         return;
     }
     let result = (|| -> Result<()> {
@@ -1106,12 +1106,12 @@ pub fn resolve(choice: Choice) {
             && std::fs::symlink_metadata(&c.target)
                 .is_ok_and(|m| !m.is_file() || m.file_type().is_symlink())
         {
-            return Err("Cannot replace a folder or symbolic link".into());
+            return Err("لا يمكن استبدال مجلد أو رابط رمزي.".into());
         }
         if matches!(choice, Choice::KeepBoth) {
             if c.kind == Kind::Mods {
                 return Err(
-                    "A mod ID cannot be installed twice; choose Replace to update it".into(),
+                    "لا يمكن تثبيت المود بالمعرّف نفسه مرتين؛ اختر «استبدال» لتحديثه.".into(),
                 );
             }
             let mut stem = c
@@ -1132,7 +1132,7 @@ pub fn resolve(choice: Choice) {
             let dir = c
                 .target
                 .parent()
-                .ok_or("Invalid content folder")?
+                .ok_or("مجلد المحتوى غير صالح")?
                 .to_owned();
             for i in 1..=10000 {
                 let candidate = dir.join(format!("{stem} ({i}).{ext}"));
@@ -1141,7 +1141,7 @@ pub fn resolve(choice: Choice) {
                     break;
                 }
                 if i == 10000 {
-                    return Err("Too many filename conflicts".into());
+                    return Err("توجد تعارضات كثيرة جدًا في أسماء الملفات.".into());
                 }
             }
         }
@@ -1174,12 +1174,12 @@ pub fn resolve(choice: Choice) {
     })();
     match result {
         Ok(()) => imported(
-            "Import completed. Enable it in Installed or game settings.",
+            "اكتمل الاستيراد. فعّله من المكتبة أو إعدادات اللعبة.",
             c.kind,
         ),
         Err(e) => {
             let _ = std::fs::remove_file(c.staged);
-            notice(format!("Import failed: {e}"), false);
+            notice(format!("تعذّر الاستيراد: {e}"), false);
         }
     }
 }
@@ -1197,7 +1197,7 @@ pub fn cancel() {
     if conflict() {
         resolve(Choice::Cancel);
     } else {
-        notice("Import cancelled", false);
+        notice("تم إلغاء الاستيراد.", false);
     }
 }
 
@@ -1270,13 +1270,13 @@ pub fn draw_ui(ui: &mut Ui<'_>) {
             11.5,
             [x + 16.0, y + 16.0, chip_w, 24.0],
             rgba(195, 180, 255, 255),
-            "[Importing...]",
+            "جارٍ الاستيراد...",
         );
 
         let title_text = if !s.status_title.is_empty() {
             s.status_title.as_str()
         } else {
-            "Processing package..."
+            "جارٍ تجهيز الحزمة..."
         };
         let fitted_title = ui.fit_text(Face::SemiBold, 15.0, title_text, w - chip_w - 42.0);
         ui.text(
@@ -1291,7 +1291,7 @@ pub fn draw_ui(ui: &mut Ui<'_>) {
         let detail_text = if !s.status_detail.is_empty() {
             s.status_detail.as_str()
         } else {
-            "Please wait, copying files into profile directory..."
+            "يرجى الانتظار، جارٍ نسخ الملفات إلى مجلد الملف الشخصي..."
         };
         let detail_fitted = ui.fit_text(Face::Regular, 13.0, detail_text, w - 32.0);
         ui.text(
@@ -1334,7 +1334,7 @@ pub fn draw_ui(ui: &mut Ui<'_>) {
             13.0,
             [btn_x, btn_y, btn_w, 36.0],
             rgba(255, 210, 215, 255),
-            "Cancel",
+            "إلغاء",
         );
         s.hits.push((
             [
@@ -1356,19 +1356,19 @@ pub fn draw_ui(ui: &mut Ui<'_>) {
                 .to_string_lossy()
                 .into_owned(),
             if c.kind == Kind::Mods {
-                vec![("Replace", Choice::Replace), ("Cancel", Choice::Cancel)]
+                vec![("استبدال", Choice::Replace), ("إلغاء", Choice::Cancel)]
             } else {
                 vec![
-                    ("Keep both", Choice::KeepBoth),
-                    ("Replace", Choice::Replace),
-                    ("Cancel", Choice::Cancel),
+                    ("الاحتفاظ بالنسختين", Choice::KeepBoth),
+                    ("استبدال", Choice::Replace),
+                    ("إلغاء", Choice::Cancel),
                 ]
             },
         )
     } else {
         (
             s.toast.as_ref().map(|v| v.0.clone()).unwrap_or_default(),
-            vec![("Cancel", Choice::Cancel)],
+            vec![("إلغاء", Choice::Cancel)],
         )
     };
     let w = 440.0f32.min(ui.w - 24.0);
@@ -1390,9 +1390,9 @@ pub fn draw_ui(ui: &mut Ui<'_>) {
         y + 14.0,
         color::TEXT,
         if s.conflict.is_some() {
-            "File or folder exists"
+            "الملف أو المجلد موجود بالفعل"
         } else {
-            "Importing file"
+            "جارٍ استيراد الملف"
         },
     );
     let name = ui.fit_text(Face::Regular, 14.0, &name, w - 32.0);
