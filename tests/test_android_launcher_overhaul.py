@@ -1192,7 +1192,10 @@ class LauncherOverhaulTests(unittest.TestCase):
 
         # 3. GoyControl Grid Snap toggle in floating pod & inspector + magnetic neighbor edge-sticking
         self.assertIn("pub fn snap_button_to_neighbors_and_grid(", touch_ui)
-        self.assertIn("(Some(Icon::Crosshair), grid_lbl, 74.0, true, tc.settings.snap_to_grid)", touch_ui)
+        self.assertRegex(
+            touch_ui,
+            r"\(\s*Some\(Icon::Crosshair\),\s*grid_lbl,\s*74\.0,\s*true,\s*tc\.settings\.snap_to_grid,?\s*\)",
+        )
         self.assertIn('"المحاذاة للشبكة والأزرار المجاورة: مفعّلة"', touch_ui)
         self.assertIn("let ew = (ww - 24.0 - 30.0) / 4.0;", touch_ui)
         self.assertIn("let bw = (ww - 24.0 - 30.0) / 4.0;", touch_ui)

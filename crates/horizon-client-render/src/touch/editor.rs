@@ -114,6 +114,16 @@ enum Drag {
 impl TouchControls {
     pub fn open_editor(&mut self) {
         self.clear();
+        let left_handed = self.settings.left_handed;
+        for index in 0..self.settings.custom_buttons.len() {
+            let mut placement = self.custom_placement(index);
+            if left_handed {
+                placement.center[0] = 1.0 - placement.center[0];
+            }
+            let button = &mut self.settings.custom_buttons[index];
+            button.layouts[self.settings.mode.index()] = placement;
+            button.zalith_position = None;
+        }
         let is_default = self.settings.is_default_preset();
         self.editor = Some(Editor {
             selected: Some(Control::Move),
@@ -371,10 +381,7 @@ impl TouchControls {
                         .min(1.0);
                     let hx = ((size * wr) / safe_aspect / 2.0).min(0.5);
                     let hy = ((size * hr) / 2.0).min(0.5);
-                    place.center = [
-                        center[0].clamp(hx, 1.0 - hx),
-                        center[1].clamp(hy, 1.0 - hy),
-                    ];
+                    place.center = [center[0].clamp(hx, 1.0 - hx), center[1].clamp(hy, 1.0 - hy)];
                 }
                 Drag::Slider(index) => {
                     let value = ((p[0] - 0.335) / 0.33).clamp(0.0, 1.0);
@@ -384,7 +391,8 @@ impl TouchControls {
                     {
                         if i == slot || e.apply_all {
                             if *index == 0 {
-                                place.size = 0.045 + value * 0.405;
+                                place.size = layout::MIN_BUTTON_SIZE
+                                    + value * (0.45 - layout::MIN_BUTTON_SIZE);
                             } else {
                                 place.opacity = value;
                             }
@@ -471,7 +479,7 @@ impl TouchControls {
                     e.apply_all,
                 );
                 let value = if option == 0 {
-                    (p.size - 0.045) / 0.405
+                    (p.size - layout::MIN_BUTTON_SIZE) / (0.45 - layout::MIN_BUTTON_SIZE)
                 } else {
                     p.opacity
                 };
@@ -648,7 +656,7 @@ impl TouchControls {
             return true;
         }
         if e.palette && started && layout::contains([0.22, 0.84, 0.56, 0.07], p) {
-            if self.settings.custom_buttons.len() < 32 {
+            if self.settings.custom_buttons.len() < custom::MAX_CUSTOM_BUTTONS {
                 let index = self.settings.custom_buttons.len();
                 self.settings
                     .custom_buttons
@@ -773,15 +781,14 @@ impl TouchControls {
                             .min(1.0);
                         let hx = ((size * wr) / safe_aspect / 2.0).min(0.5);
                         let hy = ((size * hr) / 2.0).min(0.5);
-                        place.center = [
-                            center[0].clamp(hx, 1.0 - hx),
-                            center[1].clamp(hy, 1.0 - hy),
-                        ];
+                        place.center =
+                            [center[0].clamp(hx, 1.0 - hx), center[1].clamp(hy, 1.0 - hy)];
                     }
                     Drag::Slider(option) => {
                         let value = ((p[0] - 0.335) / 0.33).clamp(0.0, 1.0);
                         if *option == 0 {
-                            place.size = 0.045 + value * 0.405;
+                            place.size =
+                                layout::MIN_BUTTON_SIZE + value * (0.45 - layout::MIN_BUTTON_SIZE);
                         } else {
                             place.opacity = value;
                         }
@@ -929,7 +936,7 @@ impl TouchControls {
             plate(b, a, [0.32, 0.88, 0.36, 0.07], "Remove button", false);
             if let Some(option) = e.option {
                 let value = if option == 0 {
-                    (p.size - 0.045) / 0.405
+                    (p.size - layout::MIN_BUTTON_SIZE) / (0.45 - layout::MIN_BUTTON_SIZE)
                 } else {
                     p.opacity
                 };

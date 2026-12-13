@@ -2,6 +2,7 @@
 use super::*;
 use layout::Placement;
 use serde::{Deserialize, Serialize};
+pub const MAX_CUSTOM_BUTTONS: usize = 128;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CustomButton {
     pub key: String,
@@ -15,6 +16,18 @@ pub struct CustomButton {
     pub custom_label: String,
     #[serde(default)]
     pub always_visible: bool,
+    #[serde(default)]
+    pub raw_keycodes: Option<[i32; 4]>,
+    #[serde(default)]
+    pub zalith_position: Option<super::zalith::DynamicPosition>,
+    #[serde(default)]
+    pub drawer_group: Option<u16>,
+    #[serde(default)]
+    pub drawer_trigger: bool,
+    #[serde(default)]
+    pub drawer_orientation: Option<String>,
+    #[serde(default)]
+    pub source_extra_properties: std::collections::BTreeMap<String, serde_json::Value>,
     pub layouts: [Placement; 3],
 }
 impl CustomButton {
@@ -26,6 +39,12 @@ impl CustomButton {
             fourth_key: String::new(),
             custom_label: String::new(),
             always_visible: false,
+            raw_keycodes: None,
+            zalith_position: None,
+            drawer_group: None,
+            drawer_trigger: false,
+            drawer_orientation: None,
+            source_extra_properties: std::collections::BTreeMap::new(),
             layouts: [Placement::new(
                 0.68 + (index % 3) as f32 * 0.1,
                 0.35 + (index / 3 % 3) as f32 * 0.12,
@@ -62,6 +81,7 @@ impl CustomButton {
         self.second_key.clear();
         self.third_key.clear();
         self.fourth_key.clear();
+        self.raw_keycodes = None;
     }
     pub fn event_slot(&self, slot: usize) -> &str {
         match slot {
@@ -73,6 +93,7 @@ impl CustomButton {
         }
     }
     pub fn set_event_slot(&mut self, slot: usize, token: String) {
+        self.raw_keycodes = None;
         let normalized = if token.is_empty() || token == "key.keyboard.unknown" {
             String::new()
         } else {
@@ -383,6 +404,25 @@ impl TouchControls {
             return Placement::new(0.5, 0.5, 0.105);
         };
         let mut p = btn.layouts[self.settings.mode.index()];
+        if let Some(dynamic) = &btn.zalith_position {
+            let [screen_width, screen_height] = self.viewport_size;
+            if let Ok([x, y, width, height]) = dynamic.evaluate(
+                screen_width as f32,
+                screen_height as f32,
+                self.settings.button_scale,
+            ) {
+                p.center = [
+                    (x + width * 0.5) / screen_width as f32,
+                    (y + height * 0.5) / screen_height as f32,
+                ];
+                p.size = height / screen_height as f32;
+                p.width_ratio = width / height;
+                if self.settings.left_handed {
+                    p.center[0] = 1.0 - p.center[0];
+                }
+                return p;
+            }
+        }
         if self.settings.left_handed {
             p.center[0] = 1.0 - p.center[0];
         }
@@ -390,6 +430,13 @@ impl TouchControls {
     }
     pub fn custom_visible_for_state(&self, index: usize, in_menu: bool) -> bool {
         if index >= self.settings.custom_buttons.len() {
+            return false;
+        }
+        if self.editor.is_none()
+            && let Some(group) = self.settings.custom_buttons[index].drawer_group
+            && !self.settings.custom_buttons[index].drawer_trigger
+            && !self.open_drawers.contains(&group)
+        {
             return false;
         }
         let p = self.custom_placement(index);
@@ -410,24 +457,11 @@ impl TouchControls {
     }
     pub fn custom_at(&self, point: [f32; 2]) -> Option<usize> {
         let aspect = self.aspect();
-        let in_editor = self.editor.is_some();
-        let is_goy_global = self.settings.control_style == layout::ControlStyle::GoyControl;
         (0..self.settings.custom_buttons.len()).rev().find(|&i| {
-            let p = self.custom_placement(i);
-            let is_goy = is_goy_global || p.use_goy_style;
-            if p.opacity <= 0.0 && !is_goy {
+            if !self.custom_visible_for_state(i, self.in_menu) {
                 return false;
             }
-            if !in_editor {
-                let vis = if self.in_menu {
-                    p.visible_in_menu
-                } else {
-                    p.visible_in_game
-                };
-                if !vis {
-                    return false;
-                }
-            }
+            let p = self.custom_placement(i);
             layout::contains(p.rect(aspect), point)
         })
     }
@@ -464,8 +498,26 @@ impl TouchControls {
         let Some(btn) = self.settings.custom_buttons.get(index) else {
             return false;
         };
+        if btn.drawer_trigger {
+            let Some(group) = btn.drawer_group else {
+                return false;
+            };
+            if !self.open_drawers.remove(&group) {
+                self.open_drawers.insert(group);
+            }
+            self.clicked = true;
+            self.custom_swipe_btn.insert(id, index);
+            self.fingers.insert(id, (Role::Ignore, point));
+            return true;
+        }
         let active = btn.active_tokens();
         let Some(key) = active.first().cloned() else {
+            if btn.raw_keycodes.is_some() {
+                self.clicked = true;
+                self.custom_swipe_btn.insert(id, index);
+                self.fingers.insert(id, (Role::Ignore, point));
+                return true;
+            }
             return false;
         };
         let placement = self.custom_placement(index);
@@ -710,6 +762,16 @@ impl TouchControls {
     }
     pub fn custom_button_toggled(&self, index: usize) -> bool {
         self.latched_custom_buttons.contains(&index)
+            || self
+                .settings
+                .custom_buttons
+                .get(index)
+                .is_some_and(|button| {
+                    button.drawer_trigger
+                        && button
+                            .drawer_group
+                            .is_some_and(|group| self.open_drawers.contains(&group))
+                })
     }
     pub fn has_pending_key_events(&self) -> bool {
         !self.custom_events.is_empty()
@@ -718,6 +780,7 @@ impl TouchControls {
         std::mem::take(&mut self.custom_events)
     }
     pub(super) fn clear_custom(&mut self) {
+        self.open_drawers.clear();
         self.custom_last_pos.clear();
         self.custom_swipe_btn.clear();
         let mut all_tokens: std::collections::BTreeSet<String> =
@@ -749,6 +812,9 @@ impl TouchControls {
             let p = self.custom_placement(i);
             let is_goy = is_goy_global || p.use_goy_style;
             if !in_editor {
+                if !self.custom_visible_for_state(i, self.in_menu) {
+                    continue;
+                }
                 if p.opacity <= 0.0 && !is_goy {
                     continue;
                 }
@@ -897,7 +963,8 @@ mod tests {
     fn swipe_through_buttons_triggers_each_button_in_sequence_and_zero_opacity_goy_works() {
         let mut t = TouchControls::default();
         t.viewport(1920, 1080);
-        t.settings.set_control_style(layout::ControlStyle::GoyControl);
+        t.settings
+            .set_control_style(layout::ControlStyle::GoyControl);
         t.settings.custom_buttons.clear();
 
         // Create 3 adjacent Swipe: ON buttons at x = 0.30, 0.45, 0.60, y = 0.50
@@ -949,7 +1016,8 @@ mod tests {
     fn duplicate_input_buttons_preserve_independent_ownership_and_ref_counted_release() {
         let mut t = TouchControls::default();
         t.viewport(1920, 1080);
-        t.settings.set_control_style(layout::ControlStyle::GoyControl);
+        t.settings
+            .set_control_style(layout::ControlStyle::GoyControl);
         t.settings.custom_buttons.clear();
 
         let mut btn_a = CustomButton::new("key.keyboard.left.shift".into(), 0);
@@ -1058,7 +1126,8 @@ mod tests {
     fn duplicate_hold_buttons_and_toggle_passthrough_preserve_ownership_without_jitter_or_leak() {
         let mut t = TouchControls::default();
         t.viewport(1920, 1080);
-        t.settings.set_control_style(layout::ControlStyle::GoyControl);
+        t.settings
+            .set_control_style(layout::ControlStyle::GoyControl);
         t.settings.custom_buttons.clear();
 
         // Two non-toggleable buttons sharing key.mouse.left
@@ -1106,13 +1175,19 @@ mod tests {
         // deliberate drag turns camera, and release cleans up passthrough_fingers!
         t.update(3, [0.20, 0.60], true, false);
         assert!(t.custom_button_toggled(2));
-        assert!(t.move_anchor().is_none(), "toggle+passthrough button must not trigger joystick");
+        assert!(
+            t.move_anchor().is_none(),
+            "toggle+passthrough button must not trigger joystick"
+        );
         assert_eq!(t.key_events(), [("key.keyboard.left.shift".into(), true)]);
         // Tiny micro-jitter (< 0.012) must produce zero camera delta
         assert_eq!(t.update(3, [0.202, 0.601], false, false), [0.0, 0.0]);
         // Deliberate drag (> 0.012) turns camera smoothly
         let delta = t.update(3, [0.24, 0.60], false, false);
-        assert!(delta[0] > 0.0, "expected camera delta on deliberate passthrough drag");
+        assert!(
+            delta[0] > 0.0,
+            "expected camera delta on deliberate passthrough drag"
+        );
         // Release finger 3: passthrough_fingers must NOT leak pointer id 3
         t.update(3, [0.24, 0.60], false, true);
         assert!(!t.passthrough_fingers.contains(&3));
@@ -1122,7 +1197,8 @@ mod tests {
     fn swipeable_custom_button_never_steals_joystick_or_non_swipeable_button_finger() {
         let mut t = TouchControls::default();
         t.viewport(1920, 1080);
-        t.settings.set_control_style(layout::ControlStyle::GoyControl);
+        t.settings
+            .set_control_style(layout::ControlStyle::GoyControl);
         t.settings.custom_buttons.clear();
 
         let mut non_swipe = CustomButton::new("key.mouse.left".into(), 0);
@@ -1142,16 +1218,28 @@ mod tests {
         t.update(1, [0.15, 0.60], true, false);
         assert!(t.move_anchor().is_some());
         t.update(1, [0.30, 0.60], false, false);
-        assert!(t.move_anchor().is_some(), "joystick finger must not be stolen by swipeable button");
-        assert!(t.key_events().is_empty(), "joystick drag must not fire swipeable button");
+        assert!(
+            t.move_anchor().is_some(),
+            "joystick finger must not be stolen by swipeable button"
+        );
+        assert!(
+            t.key_events().is_empty(),
+            "joystick drag must not fire swipeable button"
+        );
         t.update(1, [0.30, 0.60], false, true);
 
         // 2. Hold non-swipeable button with finger 2, drag across swipe_btn
         t.update(2, [0.70, 0.50], true, false);
         assert_eq!(t.key_events(), [("key.mouse.left".into(), true)]);
         t.update(2, [0.30, 0.60], false, false);
-        assert!(t.custom_button_held(0), "non-swipeable button must retain pointer ownership");
-        assert!(!t.custom_button_held(1), "swipeable button must not steal from non-swipeable button");
+        assert!(
+            t.custom_button_held(0),
+            "non-swipeable button must retain pointer ownership"
+        );
+        assert!(
+            !t.custom_button_held(1),
+            "swipeable button must not steal from non-swipeable button"
+        );
         assert!(t.key_events().is_empty());
         t.update(2, [0.30, 0.60], false, true);
         assert_eq!(t.key_events(), [("key.mouse.left".into(), false)]);
@@ -1162,7 +1250,8 @@ mod tests {
         for (w, h) in [(2400, 1080), (1920, 1080), (1080, 2400), (720, 1600)] {
             let mut t = TouchControls::default();
             t.viewport(w, h);
-            t.settings.set_control_style(layout::ControlStyle::GoyControl);
+            t.settings
+                .set_control_style(layout::ControlStyle::GoyControl);
             let mut wide = CustomButton::new("key.keyboard.e".into(), 0);
             for m in 0..3 {
                 wide.layouts[m].center = [0.99, 0.99];
@@ -1172,8 +1261,14 @@ mod tests {
             }
             t.settings.custom_buttons = vec![wide];
             let r = t.custom_placement(0).rect(t.aspect());
-            assert!(r[0] >= -1e-4 && r[0] + r[2] <= 1.0 + 1e-4, "{w}x{h} X out of bounds: {r:?}");
-            assert!(r[1] >= -1e-4 && r[1] + r[3] <= 1.0 + 1e-4, "{w}x{h} Y out of bounds: {r:?}");
+            assert!(
+                r[0] >= -1e-4 && r[0] + r[2] <= 1.0 + 1e-4,
+                "{w}x{h} X out of bounds: {r:?}"
+            );
+            assert!(
+                r[1] >= -1e-4 && r[1] + r[3] <= 1.0 + 1e-4,
+                "{w}x{h} Y out of bounds: {r:?}"
+            );
         }
     }
 
@@ -1181,11 +1276,15 @@ mod tests {
     fn goy_dpad_and_left_handed_joystick_and_visibility_sync() {
         let mut t = TouchControls::default();
         t.viewport(1920, 1080);
-        t.settings.set_control_style(layout::ControlStyle::GoyControl);
+        t.settings
+            .set_control_style(layout::ControlStyle::GoyControl);
         t.settings.mode = Mode::Dpad;
         // Empty-screen touch outside D-pad rect must stay Role::Look, not spawn D-pad movement
         t.update(1, [0.40, 0.40], true, false);
-        assert!(t.move_anchor().is_none(), "D-pad must not spawn from empty-screen touch");
+        assert!(
+            t.move_anchor().is_none(),
+            "D-pad must not spawn from empty-screen touch"
+        );
         t.clear();
 
         // Left-handed GoyControl FollowFinger mirrors to the right half
@@ -1194,7 +1293,10 @@ mod tests {
         t.settings.joystick_style.move_area = layout::JoystickMoveArea::FollowFinger;
         t.settings.custom_buttons.clear();
         t.update(2, [0.75, 0.60], true, false);
-        assert!(t.move_anchor().is_some(), "left-handed FollowFinger must activate on right side");
+        assert!(
+            t.move_anchor().is_some(),
+            "left-handed FollowFinger must activate on right side"
+        );
         t.clear();
 
         // NaN dt in update_visibility must not corrupt hud_opacity_scale

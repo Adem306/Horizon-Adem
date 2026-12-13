@@ -1293,7 +1293,15 @@ fn draw_input_picker_modal(
                 text_c,
                 &title_str,
             );
-            ui.text_clipped(Face::Regular, 10.2, dx + 16.0, dy + 32.0, dw - 32.0, muted_c, sub_str);
+            ui.text_clipped(
+                Face::Regular,
+                10.2,
+                dx + 16.0,
+                dy + 32.0,
+                dw - 32.0,
+                muted_c,
+                sub_str,
+            );
             let cw = (dw - 40.0) * 0.5;
             let r_kb = [dx + 16.0, dy + 56.0, cw, 78.0];
             let r_ms = [dx + 24.0 + cw, dy + 56.0, cw, 78.0];
@@ -1470,7 +1478,9 @@ fn draw_input_picker_modal(
             );
             let b_back = [dx + dw - 72.0, dy + 8.0, 58.0, 26.0];
             ui.rounded(b_back[0], b_back[1], b_back[2], b_back[3], 6.0, bg_hi);
-            ui.stroke_rounded(b_back[0], b_back[1], b_back[2], b_back[3], 6.0, 2.0, border_c);
+            ui.stroke_rounded(
+                b_back[0], b_back[1], b_back[2], b_back[3], 6.0, 2.0, border_c,
+            );
             ui.centered_fit(Face::SemiBold, 10.2, b_back, text_c, "رجوع");
 
             let cols = 3usize;
@@ -1538,9 +1548,11 @@ pub fn draw_goy_hud(
     }
     let is_goy_system = tc.settings.control_style == ControlStyle::GoyControl;
     let has_goy_move = is_goy_system || tc.placement(Control::Move).use_goy_style;
-    let has_goy_builtin = Control::ALL
-        .into_iter()
-        .any(|c| c != Control::Move && tc.visible_for_state(c, in_menu) && (is_goy_system || tc.placement(c).use_goy_style));
+    let has_goy_builtin = Control::ALL.into_iter().any(|c| {
+        c != Control::Move
+            && tc.visible_for_state(c, in_menu)
+            && (is_goy_system || tc.placement(c).use_goy_style)
+    });
     let has_goy_custom = is_goy_system
         || (0..tc.settings.custom_buttons.len()).any(|i| {
             tc.custom_visible_for_state(i, in_menu) && tc.custom_placement(i).use_goy_style
@@ -1654,8 +1666,6 @@ pub fn draw_goy_hud(
         let held = tc.custom_button_held(i) && !p.toggleable;
         let toggled = (tc.custom_button_toggled(i) && p.toggleable) || is_vmouse_on;
 
-
-
         let raw_fill = if held {
             p.on_click_color
         } else if toggled {
@@ -1696,12 +1706,7 @@ pub fn draw_goy_hud(
 }
 
 #[allow(dead_code)]
-fn draw_mcpe_custom_plate(
-    ui: &mut crate::ui_theme::Ui,
-    rect: [f32; 4],
-    alpha: f32,
-    pressed: bool,
-) {
+fn draw_mcpe_custom_plate(ui: &mut crate::ui_theme::Ui, rect: [f32; 4], alpha: f32, pressed: bool) {
     let [rx, ry, rw, rh] = rect;
     let a_u8 = (alpha * 255.0).round() as u8;
     ui.rounded(rx, ry, rw, rh, 3.0, rgba(18, 20, 24, a_u8));
@@ -1841,8 +1846,10 @@ impl TouchUi {
                         }
                         if moved {
                             settings.floating_menu_pos = [
-                                (nx / w.max(1.0)).clamp(0.005, (max_btn_x / w.max(1.0)).clamp(0.005, 0.96)),
-                                (ny / h.max(1.0)).clamp(0.005, (max_btn_y / h.max(1.0)).clamp(0.005, 0.94)),
+                                (nx / w.max(1.0))
+                                    .clamp(0.005, (max_btn_x / w.max(1.0)).clamp(0.005, 0.96)),
+                                (ny / h.max(1.0))
+                                    .clamp(0.005, (max_btn_y / h.max(1.0)).clamp(0.005, 0.94)),
                             ];
                         }
                         self.floating_drag = Some((drag_id, offset, moved));
@@ -2201,7 +2208,10 @@ impl TouchUi {
                 if inside(save_r) {
                     let name = dlg.name_input.trim().to_owned();
                     let description = if dlg.desc_input.trim().is_empty() {
-                        format!("تخطيط {} مخصص", control_style_label_ar(settings.control_style))
+                        format!(
+                            "تخطيط {} مخصص",
+                            control_style_label_ar(settings.control_style)
+                        )
                     } else {
                         dlg.desc_input.trim().to_owned()
                     };
@@ -2257,7 +2267,10 @@ impl TouchUi {
                     dlg.name_input.trim().to_owned()
                 };
                 let description = if dlg.desc_input.trim().is_empty() {
-                    format!("تخطيط {} مخصص", control_style_label_ar(settings.control_style))
+                    format!(
+                        "تخطيط {} مخصص",
+                        control_style_label_ar(settings.control_style)
+                    )
                 } else {
                     dlg.desc_input.trim().to_owned()
                 };
@@ -2962,7 +2975,15 @@ impl TouchUi {
             let tr = [dx + 10.0, ty, side_w - 18.0, 34.0];
             if active {
                 ui.rounded(tr[0], tr[1], tr[2], tr[3], 7.0, accent);
-                ui.stroke_rounded(tr[0], tr[1], tr[2], tr[3], 7.0, 2.0, color::with_alpha(text_c, 0.25));
+                ui.stroke_rounded(
+                    tr[0],
+                    tr[1],
+                    tr[2],
+                    tr[3],
+                    7.0,
+                    2.0,
+                    color::with_alpha(text_c, 0.25),
+                );
                 ui.rounded(tr[0] - 4.0, tr[1] + 6.0, 3.0, 22.0, 1.5, accent_hi);
             }
             let fg = if active { theme.on_accent } else { muted_c };
@@ -3674,7 +3695,12 @@ impl TouchUi {
                 ui.centered_fit(
                     Face::SemiBold,
                     9.4,
-                    [cx + cw - gyro_pill_w - 12.0, gyro_y + 6.0, gyro_pill_w, 18.0],
+                    [
+                        cx + cw - gyro_pill_w - 12.0,
+                        gyro_y + 6.0,
+                        gyro_pill_w,
+                        18.0,
+                    ],
                     accent_hi,
                     &gyro_pct,
                 );
@@ -3763,14 +3789,7 @@ impl TouchUi {
                     accent,
                 );
                 let sc_thumb_x = sc_sl_x + sc_sl_w * sc_frac;
-                ui.rounded(
-                    sc_thumb_x - 7.0,
-                    sc_sl_y - 4.0,
-                    14.0,
-                    14.0,
-                    7.0,
-                    accent_hi,
-                );
+                ui.rounded(sc_thumb_x - 7.0, sc_sl_y - 4.0, 14.0, 14.0, 7.0, accent_hi);
                 ui.border(sc_thumb_x - 7.0, sc_sl_y - 4.0, 14.0, 14.0, 7.0, text_c);
                 draw_toggle_row(
                     &mut ui,
@@ -3964,7 +3983,9 @@ impl TouchUi {
             );
             let back_r = [mdx + mdw - 78.0, mdy + 10.0, 64.0, 28.0];
             ui.rounded(back_r[0], back_r[1], back_r[2], back_r[3], 6.0, card_bg);
-            ui.stroke_rounded(back_r[0], back_r[1], back_r[2], back_r[3], 6.0, 2.0, border_c);
+            ui.stroke_rounded(
+                back_r[0], back_r[1], back_r[2], back_r[3], 6.0, 2.0, border_c,
+            );
             ui.centered_fit(Face::SemiBold, 10.5, back_r, text_c, "رجوع");
 
             let list_y = mdy + 52.0;
@@ -4045,7 +4066,9 @@ impl TouchUi {
                 if !preset.is_default {
                     let edit_r = [row_r[0] + row_r[2] - 128.0, ry + 4.0, 44.0, 44.0];
                     ui.rounded(edit_r[0], edit_r[1], edit_r[2], edit_r[3], 6.0, surface_bg);
-                    ui.stroke_rounded(edit_r[0], edit_r[1], edit_r[2], edit_r[3], 6.0, 2.0, border_c);
+                    ui.stroke_rounded(
+                        edit_r[0], edit_r[1], edit_r[2], edit_r[3], 6.0, 2.0, border_c,
+                    );
                     ui.icon(
                         Icon::Pencil,
                         edit_r[0] + 13.0,
@@ -4153,7 +4176,9 @@ impl TouchUi {
 
             let save_r = [mdx + 14.0, mdy + mdh - 56.0, mdw - 28.0, 44.0];
             ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, accent);
-            ui.stroke_rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, 2.0, accent_hi);
+            ui.stroke_rounded(
+                save_r[0], save_r[1], save_r[2], save_r[3], 6.0, 2.0, accent_hi,
+            );
             ui.centered_fit(
                 Face::SemiBold,
                 11.5,
@@ -4205,8 +4230,23 @@ impl TouchUi {
                 let cancel_r = [cdx + 26.0 + bw, by, bw, 44.0];
                 ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, accent);
                 ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "حفظ");
-                ui.rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, card_bg);
-                ui.stroke_rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, 2.0, border_c);
+                ui.rounded(
+                    cancel_r[0],
+                    cancel_r[1],
+                    cancel_r[2],
+                    cancel_r[3],
+                    6.0,
+                    card_bg,
+                );
+                ui.stroke_rounded(
+                    cancel_r[0],
+                    cancel_r[1],
+                    cancel_r[2],
+                    cancel_r[3],
+                    6.0,
+                    2.0,
+                    border_c,
+                );
                 ui.centered_fit(Face::SemiBold, 11.5, cancel_r, text_c, "إلغاء");
             }
         }
@@ -4236,8 +4276,11 @@ fn push_undo_snapshot(ed: &mut crate::touch::Editor, current: &crate::touch::Set
     ed.redo_stack.clear();
 }
 
-fn duplicate_selected_editor_button(ed: &mut crate::touch::Editor, tc: &mut crate::touch::TouchControls) {
-    if tc.settings.custom_buttons.len() >= 32 {
+fn duplicate_selected_editor_button(
+    ed: &mut crate::touch::Editor,
+    tc: &mut crate::touch::TouchControls,
+) {
+    if tc.settings.custom_buttons.len() >= crate::touch::custom::MAX_CUSTOM_BUTTONS {
         ed.status_msg = Some("وصلت إلى الحد الأقصى: 32 زرًا مخصصًا.".into());
         return;
     }
@@ -4812,15 +4855,9 @@ pub fn draw_hud_editor(
         let [nx, ny, nw, nh] = p.rect(tc.aspect());
         let [rx, ry, rw, rh] = [nx * w, ny * h, nw * w, nh * h];
         let is_sel = ed.selected == Some(c) && ed.selected_custom.is_none();
-        let alpha = if vis {
-            p.opacity.clamp(0.0, 1.0)
-        } else {
-            0.35
-        };
+        let alpha = if vis { p.opacity.clamp(0.0, 1.0) } else { 0.35 };
 
-        if tc.settings.control_style == ControlStyle::GoyControl
-            && c == Control::Move
-        {
+        if tc.settings.control_style == ControlStyle::GoyControl && c == Control::Move {
             // Draw GoyControl Customizable Joystick (Base Area + Inner Stick) identically to in-game
             let js = &tc.settings.joystick_style;
             let side = rw.min(rh);
@@ -4890,16 +4927,11 @@ pub fn draw_hud_editor(
         if !vis {
             let hr = [rx + 2.0, ry + rh - 14.0, (rw - 4.0).max(28.0), 13.0];
             ui.rounded(hr[0], hr[1], hr[2], hr[3], 3.0, rgba(10, 14, 20, 215));
-            ui.centered_fit(
-                Face::SemiBold,
-                9.5,
-                hr,
-                color::hex(0xFBBF24, 255),
-                "مخفي",
-            );
+            ui.centered_fit(Face::SemiBold, 9.5, hr, color::hex(0xFBBF24, 255), "مخفي");
         }
         if is_sel {
-            selected_rect_and_title = Some(([rx, ry, rw, rh], tc.settings.control_label(c).to_owned()));
+            selected_rect_and_title =
+                Some(([rx, ry, rw, rh], tc.settings.control_label(c).to_owned()));
         }
     }
 
@@ -4943,12 +4975,7 @@ pub fn draw_hud_editor(
             ];
             let mcpe_col = rgba(255, 255, 255, (alpha * 255.0).round() as u8);
             crate::touch::draw_mcpe_custom_button(
-                ui.batch,
-                ui.atlas,
-                gui_bounds,
-                &label,
-                false,
-                mcpe_col,
+                ui.batch, ui.atlas, gui_bounds, &label, false, mcpe_col,
             );
         }
 
@@ -5054,7 +5081,13 @@ pub fn draw_hud_editor(
             (Some(Icon::Undo), "", 38.0, !ed.undo_stack.is_empty(), false),
             (Some(Icon::Redo), "", 38.0, !ed.redo_stack.is_empty(), false),
             (Some(Icon::Gear), "الخصائص", 68.0, true, ed.props_open),
-            (Some(Icon::Crosshair), grid_lbl, 74.0, true, tc.settings.snap_to_grid),
+            (
+                Some(Icon::Crosshair),
+                grid_lbl,
+                74.0,
+                true,
+                tc.settings.snap_to_grid,
+            ),
             (Some(Icon::Plus), "إضافة", 58.0, true, false),
             (Some(Icon::Plus), "نسخ", 60.0, can_copy, false),
             (Some(Icon::Check), "حفظ", 64.0, true, true),
@@ -5239,10 +5272,7 @@ pub fn draw_hud_editor(
                 "تخصيص النمط والأيقونة والشفافية والشكل والحدود والظهور",
             )
         } else {
-            (
-                "خصائص المكوّن".to_owned(),
-                "ضبط مظهر عناصر التحكم وسلوكها",
-            )
+            ("خصائص المكوّن".to_owned(), "ضبط مظهر عناصر التحكم وسلوكها")
         };
         let cur_pl = if let Some(idx) = ed.selected_custom {
             tc.custom_placement(idx)
@@ -5316,7 +5346,9 @@ pub fn draw_hud_editor(
         let pill_w = 122.0;
         let pill_r = [dx + dw - 318.0, dy + 9.0, pill_w, 26.0];
         ui.rounded(pill_r[0], pill_r[1], pill_r[2], pill_r[3], 6.0, st_inner);
-        ui.stroke_rounded(pill_r[0], pill_r[1], pill_r[2], pill_r[3], 6.0, 2.0, st_border);
+        ui.stroke_rounded(
+            pill_r[0], pill_r[1], pill_r[2], pill_r[3], 6.0, 2.0, st_border,
+        );
         ui.centered_fit(Face::Mono, 10.0, pill_r, st_text, &telem);
 
         if !is_joystick && (ed.selected_custom.is_some() || ed.selected.is_some()) {
@@ -5329,7 +5361,9 @@ pub fn draw_hud_editor(
                 6.0,
                 color::with_alpha(st_cyan, 0.20),
             );
-            ui.stroke_rounded(copy_r[0], copy_r[1], copy_r[2], copy_r[3], 6.0, 2.0, st_cyan);
+            ui.stroke_rounded(
+                copy_r[0], copy_r[1], copy_r[2], copy_r[3], 6.0, 2.0, st_cyan,
+            );
             ui.centered_fit(Face::SemiBold, 10.0, copy_r, st_cyan, "نسخ");
         }
 
@@ -5359,11 +5393,21 @@ pub fn draw_hud_editor(
         );
 
         let close_r = [dx + dw - 74.0, dy + 9.0, 62.0, 26.0];
-        ui.rounded(
-            close_r[0], close_r[1], close_r[2], close_r[3], 7.0, st_cyan,
+        ui.rounded(close_r[0], close_r[1], close_r[2], close_r[3], 7.0, st_cyan);
+        ui.icon(
+            Icon::Check,
+            close_r[0] + 6.0,
+            close_r[1] + (close_r[3] - 11.0) * 0.5,
+            11.0,
+            st_cyan_fg,
         );
-        ui.icon(Icon::Check, close_r[0] + 6.0, close_r[1] + (close_r[3] - 11.0) * 0.5, 11.0, st_cyan_fg);
-        ui.centered_fit(Face::SemiBold, 10.2, [close_r[0] + 15.0, close_r[1], close_r[2] - 17.0, close_r[3]], st_cyan_fg, "تم");
+        ui.centered_fit(
+            Face::SemiBold,
+            10.2,
+            [close_r[0] + 15.0, close_r[1], close_r[2] - 17.0, close_r[3]],
+            st_cyan_fg,
+            "تم",
+        );
 
         // Full-Width M3 Workspace Area (single clean top segmented tab bar, no duplicate left rail)
         let wx = dx + 14.0;
@@ -5375,13 +5419,13 @@ pub fn draw_hud_editor(
         ui.rounded(wx, tab_y - 2.0, ww, 28.0, 6.0, st_inner);
         ui.stroke_rounded(wx, tab_y - 2.0, ww, 28.0, 6.0, 2.0, st_border);
         let tab_labels = if is_joystick {
-            ["1. العصا والنمط", "2. القاعدة التناظرية", "3. المنطقة والظهور"]
-        } else {
             [
-                "1. النمط والألوان",
-                "2. الشكل والحدود",
-                "3. الأحداث والسلوك",
+                "1. العصا والنمط",
+                "2. القاعدة التناظرية",
+                "3. المنطقة والظهور",
             ]
+        } else {
+            ["1. النمط والألوان", "2. الشكل والحدود", "3. الأحداث والسلوك"]
         };
         for (ti, t_lbl) in tab_labels.into_iter().enumerate() {
             let tx = wx + 4.0 + ti as f32 * (tab_w + 4.0);
@@ -5955,7 +5999,11 @@ pub fn draw_hud_editor(
                     draw_m3_selector_cell(
                         &mut ui,
                         [wx + 12.0 + (cw3 + 8.0) * 2.0, cards_y, cw3, card_h],
-                        if ed.editing_button_label { "جارٍ كتابة الاسم..." } else { "اسم الزر (تعديل)" },
+                        if ed.editing_button_label {
+                            "جارٍ كتابة الاسم..."
+                        } else {
+                            "اسم الزر (تعديل)"
+                        },
                         &cur_hint,
                         st_cyan,
                         st_cyan_soft,
@@ -6114,15 +6162,9 @@ pub fn draw_hud_editor(
                     let cards_y = body_y + 28.0;
                     let card_h = 35.0;
                     for (i, (txt, frac)) in [
-                        (
-                            format!("الحد|{:.1}dp", p.stroke_size),
-                            p.stroke_size / 8.0,
-                        ),
+                        (format!("الحد|{:.1}dp", p.stroke_size), p.stroke_size / 8.0),
                         (format!("الاستدارة|{:.0}", p.roundness), p.roundness / 50.0),
-                        (
-                            format!("الظل|{:.1}dp", p.shadow_size),
-                            p.shadow_size / 12.0,
-                        ),
+                        (format!("الظل|{:.1}dp", p.shadow_size), p.shadow_size / 12.0),
                     ]
                     .into_iter()
                     .enumerate()
@@ -6250,7 +6292,13 @@ pub fn draw_hud_editor(
                     ];
                     ui.rounded(act_r[0], act_r[1], act_r[2], act_r[3], 10.0, st_inner);
                     ui.stroke_rounded(act_r[0], act_r[1], act_r[2], act_r[3], 6.0, 2.0, st_cyan);
-                    ui.centered_fit(Face::SemiBold, 10.0, act_r, st_text, "إعادة ضبط الشكل والحجم");
+                    ui.centered_fit(
+                        Face::SemiBold,
+                        10.0,
+                        act_r,
+                        st_text,
+                        "إعادة ضبط الشكل والحجم",
+                    );
                 }
                 _ => {
                     // Button Tab 2: Events, Behavior Toggles & Visibility Checkboxes
@@ -6263,18 +6311,12 @@ pub fn draw_hud_editor(
                         let is_kb = CustomButton::is_keyboard_binding(cur_tok);
                         let is_ms = CustomButton::is_mouse_binding(cur_tok);
                         let kb_lbl = if is_kb {
-                            format!(
-                                "نشط: {}",
-                                touch_binding_label_ar(cur_tok)
-                            )
+                            format!("نشط: {}", touch_binding_label_ar(cur_tok))
                         } else {
                             "غير نشط (تم المسح)".to_owned()
                         };
                         let ms_lbl = if is_ms {
-                            format!(
-                                "نشط: {}",
-                                touch_binding_label_ar(cur_tok)
-                            )
+                            format!("نشط: {}", touch_binding_label_ar(cur_tok))
                         } else {
                             "غير نشط (تم المسح)".to_owned()
                         };
@@ -6327,9 +6369,7 @@ pub fn draw_hud_editor(
                                 tc.settings
                                     .custom_buttons
                                     .get(idx)
-                                    .map(|b| {
-                                        touch_binding_label_ar(b.event_slot(slot))
-                                    })
+                                    .map(|b| touch_binding_label_ar(b.event_slot(slot)))
                                     .unwrap_or_else(|| "Unassigned".into())
                             } else if let Some(c) = ed.selected {
                                 if slot == 0 {
@@ -6495,13 +6535,7 @@ pub fn draw_hud_editor(
                             st_border
                         },
                     );
-                    ui.m3_checkbox(
-                        wx + 18.0,
-                        vy + 6.0,
-                        18.0,
-                        p.visible_in_game,
-                        "داخل اللعبة",
-                    );
+                    ui.m3_checkbox(wx + 18.0, vy + 6.0, 18.0, p.visible_in_game, "داخل اللعبة");
 
                     let vm_x = wx + 12.0 + col4_w + 10.0;
                     ui.rounded(
@@ -6528,13 +6562,7 @@ pub fn draw_hud_editor(
                             st_border
                         },
                     );
-                    ui.m3_checkbox(
-                        vm_x + 6.0,
-                        vy + 6.0,
-                        18.0,
-                        p.visible_in_menu,
-                        "في القائمة",
-                    );
+                    ui.m3_checkbox(vm_x + 6.0, vy + 6.0, 18.0, p.visible_in_menu, "في القائمة");
 
                     let gs_x = wx + 12.0 + (col4_w + 10.0) * 2.0;
                     ui.rounded(
@@ -6633,8 +6661,23 @@ pub fn draw_hud_editor(
         let cancel_r = [dx + 26.0 + bw, by, bw, 44.0];
         ui.rounded(save_r[0], save_r[1], save_r[2], save_r[3], 6.0, accent);
         ui.centered_fit(Face::SemiBold, 11.5, save_r, accent_fg, "حفظ");
-        ui.rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, bg_hi);
-        ui.stroke_rounded(cancel_r[0], cancel_r[1], cancel_r[2], cancel_r[3], 6.0, 2.0, border_c);
+        ui.rounded(
+            cancel_r[0],
+            cancel_r[1],
+            cancel_r[2],
+            cancel_r[3],
+            6.0,
+            bg_hi,
+        );
+        ui.stroke_rounded(
+            cancel_r[0],
+            cancel_r[1],
+            cancel_r[2],
+            cancel_r[3],
+            6.0,
+            2.0,
+            border_c,
+        );
         ui.centered_fit(Face::SemiBold, 11.5, cancel_r, text_c, "إلغاء");
         ui.finish();
         return;
@@ -7064,11 +7107,17 @@ fn apply_props_slider(
         let slot = tc.settings.slot(Control::Move);
         match (tab, index) {
             (0, 0) => tc.settings.joystick_style.stick_size = (0.20 + t * 0.65).clamp(0.20, 0.85),
-            (0, 1) => tc.settings.joystick_style.stick_opacity = ((t * 100.0).round() / 100.0).clamp(0.0, 1.0),
+            (0, 1) => {
+                tc.settings.joystick_style.stick_opacity =
+                    ((t * 100.0).round() / 100.0).clamp(0.0, 1.0)
+            }
             (0, _) => {
                 tc.settings.joystick_style.stick_stroke = ((t * 16.0).round() * 0.5).clamp(0.0, 8.0)
             }
-            (1, 0) => tc.settings.joystick_style.base_opacity = ((t * 100.0).round() / 100.0).clamp(0.0, 1.0),
+            (1, 0) => {
+                tc.settings.joystick_style.base_opacity =
+                    ((t * 100.0).round() / 100.0).clamp(0.0, 1.0)
+            }
             (1, 1) => {
                 tc.settings.joystick_style.base_stroke = ((t * 16.0).round() * 0.5).clamp(0.0, 8.0)
             }
@@ -7411,9 +7460,11 @@ pub fn touch_hud_editor(
                 });
                 ed.duplicate_name_confirm_open = false;
                 ed.save_dialog_open = false;
-                let _ = tc
-                    .settings
-                    .save_or_replace_preset_by_name(std::path::Path::new("."), &name, &desc);
+                let _ = tc.settings.save_or_replace_preset_by_name(
+                    std::path::Path::new("."),
+                    &name,
+                    &desc,
+                );
                 let _ = tc.settings.save();
                 tc.clicked = true;
                 return true;
@@ -7454,8 +7505,7 @@ pub fn touch_hud_editor(
             if inside([dx + 14.0, dy + 38.0, dw - 28.0, 44.0]) {
                 if is_def {
                     ed.status_msg = Some(
-                        "الإعداد الافتراضي محمي ولا يمكن استبداله. أنشئ إعدادًا جديدًا أدناه."
-                            .into(),
+                        "الإعداد الافتراضي محمي ولا يمكن استبداله. أنشئ إعدادًا جديدًا أدناه.".into(),
                     );
                     tc.clicked = true;
                     return false;
@@ -7707,9 +7757,8 @@ pub fn touch_hud_editor(
                         ed.selected_custom = Some(0);
                     }
                     ed.props_open = false;
-                    ed.status_msg = Some(
-                        "حُذفت عصا التحكم. افتح مدير التحكم (=) لاستعادتها في أي وقت.".into(),
-                    );
+                    ed.status_msg =
+                        Some("حُذفت عصا التحكم. افتح مدير التحكم (=) لاستعادتها في أي وقت.".into());
                 } else if let Some(idx) = ed.selected_custom {
                     if idx < tc.settings.custom_buttons.len() {
                         tc.settings.custom_buttons.remove(idx);
@@ -7995,8 +8044,7 @@ pub fn touch_hud_editor(
                             }
                             ed.props_open = false;
                             ed.status_msg = Some(
-                                "حُذفت عصا التحكم. افتح مدير التحكم (=) لاستعادتها في أي وقت."
-                                    .into(),
+                                "حُذفت عصا التحكم. افتح مدير التحكم (=) لاستعادتها في أي وقت.".into(),
                             );
                             let _ = tc.settings.save();
                             tc.clicked = true;
@@ -8073,7 +8121,9 @@ pub fn touch_hud_editor(
                                             "CLICK",
                                         ];
                                         if let Some(idx) = ed.selected_custom {
-                                            if let Some(btn) = tc.settings.custom_buttons.get_mut(idx) {
+                                            if let Some(btn) =
+                                                tc.settings.custom_buttons.get_mut(idx)
+                                            {
                                                 let pos = hints
                                                     .iter()
                                                     .position(|h| *h == btn.custom_label)
@@ -8089,7 +8139,8 @@ pub fn touch_hud_editor(
                                                 .position(|h| *h == cur)
                                                 .map(|idx_h| (idx_h + 1) % hints.len())
                                                 .unwrap_or(0);
-                                            tc.settings.control_labels[c as usize] = hints[pos].to_owned();
+                                            tc.settings.control_labels[c as usize] =
+                                                hints[pos].to_owned();
                                             ed.button_label_input = hints[pos].to_owned();
                                         }
                                     } else {
@@ -8407,7 +8458,8 @@ pub fn touch_hud_editor(
                         push_undo_snapshot(&mut ed, &tc.settings);
                         tc.settings.apply_visibility_preset_all();
                         let _ = tc.settings.save();
-                        ed.status_msg = Some("تم تطبيق إعداد الظهور المسبق على جميع عناصر التحكم.".into());
+                        ed.status_msg =
+                            Some("تم تطبيق إعداد الظهور المسبق على جميع عناصر التحكم.".into());
                         tc.clicked = true;
                         return false;
                     }
@@ -8598,7 +8650,9 @@ pub fn touch_hud_editor(
                         }
                         4 => {
                             // + Add Button (supported in BOTH MCPE and GoyControl modes!)
-                            if tc.settings.custom_buttons.len() < 32 {
+                            if tc.settings.custom_buttons.len()
+                                < crate::touch::custom::MAX_CUSTOM_BUTTONS
+                            {
                                 push_undo_snapshot(&mut ed, &tc.settings);
                                 let idx = tc.settings.custom_buttons.len();
                                 let is_goy = tc.settings.control_style == ControlStyle::GoyControl;

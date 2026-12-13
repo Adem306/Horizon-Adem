@@ -277,7 +277,7 @@ pub fn begin_folder_into_dir(target_dir: PathBuf) -> std::result::Result<(), Str
 }
 
 /// Opens Android's `ACTION_OPEN_DOCUMENT` picker to import a control preset JSON file,
-/// automatically detect whether it is an `MCPE` or `GoyControl` layout, and save it in the proper directory.
+/// automatically detect its supported format, and save it in the proper directory.
 pub fn begin_control_import(game_home: PathBuf) -> std::result::Result<(), String> {
     if busy() {
         return Err("Finish or cancel the current import first".into());
@@ -463,12 +463,8 @@ pub fn export_folder_prepared(
         zip_name.clone(),
         "application/zip".into(),
     ) {
-        Ok(()) => format!(
-            "أُنشئ «{zip_name}». اختر مكان حفظه أو افتح مجلدًا هنا واضغط «لصق»."
-        ),
-        Err(_) => format!(
-            "أُنشئ «{zip_name}» ووُضع في الحافظة — حدد مجلد الوجهة واضغط «لصق»."
-        ),
+        Ok(()) => format!("أُنشئ «{zip_name}». اختر مكان حفظه أو افتح مجلدًا هنا واضغط «لصق»."),
+        Err(_) => format!("أُنشئ «{zip_name}» ووُضع في الحافظة — حدد مجلد الوجهة واضغط «لصق»."),
     };
     Ok((zip_path, zip_name, msg))
 }
@@ -505,7 +501,9 @@ pub extern "system" fn document_result(
         if request == 4103 {
             if let Some((_, name)) = pending.export_source_path {
                 notice(
-                    format!("'{name}' is on clipboard — open any folder in File Manager and tap Paste."),
+                    format!(
+                        "'{name}' is on clipboard — open any folder in File Manager and tap Paste."
+                    ),
                     false,
                 );
             } else {
@@ -567,10 +565,7 @@ pub extern "system" fn document_result(
                         );
                         output.write_all(&bytes)?;
                         output.sync_all()?;
-                        notice(
-                            format!("تم حفظ «{suggested_name}» في الموقع المحدد."),
-                            true,
-                        );
+                        notice(format!("تم حفظ «{suggested_name}» في الموقع المحدد."), true);
                     } else if let Some((src_path, suggested_name)) = pending.export_source_path {
                         let mut src_file = std::fs::File::open(&src_path)?;
                         let total = src_file.metadata().map(|m| m.len()).unwrap_or(0);
@@ -588,10 +583,7 @@ pub extern "system" fn document_result(
                             !CANCEL.load(Ordering::Relaxed)
                         })?;
                         output.sync_all()?;
-                        notice(
-                            format!("تم حفظ «{suggested_name}» في الموقع المحدد."),
-                            true,
-                        );
+                        notice(format!("تم حفظ «{suggested_name}» في الموقع المحدد."), true);
                     } else {
                         return Err("لا توجد بيانات تصدير معلّقة.".into());
                     }
@@ -737,28 +729,70 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
     let total_file_bytes = input.metadata().map(|m| m.len()).unwrap_or(0);
     if request.control_import {
         use std::io::Read;
+        if total_file_bytes > 2 * 1024 * 1024 {
+            return Err("Control preset file exceeds the 2 MiB import limit".into());
+        }
         set_progress(
             format!("Importing '{name}'..."),
-            "Detecting control layout (MCPE / GoyControl)...",
+            "Detecting control layout (Zalith V8 / MCPE / GoyControl)...",
             Some(0.5),
         );
         let mut bytes = Vec::new();
-        input.take(2 * 1024 * 1024).read_to_end(&mut bytes)?;
+        input.take(2 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+        if bytes.len() > 2 * 1024 * 1024 {
+            return Err("Control preset file exceeds the 2 MiB import limit".into());
+        }
         if CANCEL.load(Ordering::Relaxed) {
             return Err("Import cancelled".into());
         }
-        let meta =
-            horizon_client::touch::Settings::detect_and_import_preset(&request.home, &bytes, &name)?;
-        notice(
-            format!(
-                "Imported {} preset '{}' into {}/{}.json",
-                meta.system.label(),
-                meta.name,
-                meta.system.storage_subdir(),
-                meta.id
-            ),
-            true,
-        );
+        let is_zalith = horizon_client::touch::zalith::looks_like_zalith(&bytes);
+        if is_zalith {
+            let report = horizon_client::touch::zalith::import_v8(&request.home, &bytes, &name)?;
+            let mut details = format!(
+                "Imported Zalith V{} layout '{}': {} buttons ({} ordinary, {} drawers, {} drawer buttons), {} mapped keys; {} buttons have unsupported keys [{}].",
+                report.version,
+                report.name,
+                report.imported_buttons,
+                report.ordinary_buttons,
+                report.drawers,
+                report.drawer_buttons,
+                report.mapped_keycodes,
+                report.buttons_with_unmapped_keys,
+                report
+                    .unmapped_keycodes
+                    .iter()
+                    .map(i32::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            for warning in report.warnings.iter().take(3) {
+                details.push_str("\n");
+                details.push_str(warning);
+            }
+            if report.warnings.len() > 3 {
+                details.push_str(&format!(
+                    "\n{} additional warnings.",
+                    report.warnings.len() - 3
+                ));
+            }
+            notice(details, true);
+        } else {
+            let meta = horizon_client::touch::Settings::detect_and_import_preset(
+                &request.home,
+                &bytes,
+                &name,
+            )?;
+            notice(
+                format!(
+                    "Imported {} preset '{}' into {}/{}.json",
+                    meta.system.label(),
+                    meta.name,
+                    meta.system.storage_subdir(),
+                    meta.id
+                ),
+                true,
+            );
+        }
         return Ok(());
     }
     if let Some(target_dir) = request.target_dir {
@@ -777,7 +811,10 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
         {
             return Err("رُفض استخدام ذاكرة استيراد مؤقتة معاد توجيهها.".into());
         }
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
         let staged = request.cache.join(format!(".import-fm-{stamp}.part"));
         let res = (|| -> Result<()> {
             let mut output = std::fs::OpenOptions::new()
@@ -853,11 +890,15 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                 on.disabled.remove(&mod_id);
                 on.enabled.insert(mod_id.clone());
                 if ext == "mrpack" {
-                    if let Ok((pack, rows, count)) = horizon_port_pack::android_port::port_modpack_natively(
-                        &dest,
-                        profile_root,
-                        &|stage_msg, p| set_progress("Porting .mrpack Modpack...", stage_msg, Some(p)),
-                    ) {
+                    if let Ok((pack, rows, count)) =
+                        horizon_port_pack::android_port::port_modpack_natively(
+                            &dest,
+                            profile_root,
+                            &|stage_msg, p| {
+                                set_progress("Porting .mrpack Modpack...", stage_msg, Some(p))
+                            },
+                        )
+                    {
                         imported(
                             format!(
                                 "horizon-port-pack: Ported '{}' ({count} mods carried over from {} files)!",
@@ -870,7 +911,9 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                     }
                 }
                 if ext == "hpack" {
-                    if let Ok(count) = horizon_client::jar_transpiler::install_hpack_modpack(&dest, profile_root) {
+                    if let Ok(count) =
+                        horizon_client::jar_transpiler::install_hpack_modpack(&dest, profile_root)
+                    {
                         imported(
                             format!("Installed Horizon Modpack '{mod_id}' ({count} mods enabled)!"),
                             Kind::Mods,
@@ -879,7 +922,11 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                     }
                 }
                 if ext == "jar"
-                    && let Ok(transpiled) = horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(&dest, profile_root)
+                    && let Ok(transpiled) =
+                        horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(
+                            &dest,
+                            profile_root,
+                        )
                 {
                     on.disabled.remove(&transpiled.id);
                     on.enabled.insert(transpiled.id.clone());
@@ -964,7 +1011,10 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             let _ = std::fs::remove_file(entry.path());
         }
     }
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
     let staged = request.cache.join(format!(".import-{stamp}.part"));
     let result = (|| -> Result<()> {
         let mut output = std::fs::OpenOptions::new()
@@ -1002,7 +1052,8 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             fname
         } else if native_shader || name.to_ascii_lowercase().ends_with(".hshader") {
             let pack = horizon_shader_api::Pack::read(&staged)?;
-            horizon_shader_api::check(&pack).map_err(|e| format!("حزمة الشيدرز غير صالحة: {e:?}"))?;
+            horizon_shader_api::check(&pack)
+                .map_err(|e| format!("حزمة الشيدرز غير صالحة: {e:?}"))?;
             let mut path = PathBuf::from(name);
             path.set_extension("hshader");
             path.to_string_lossy().into_owned()
@@ -1037,11 +1088,14 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                 on.disabled.remove(&mod_id);
                 on.enabled.insert(mod_id.clone());
                 if ext == "mrpack"
-                    && let Ok((pack, rows, count)) = horizon_port_pack::android_port::port_modpack_natively(
-                        &target,
-                        &request.home,
-                        &|stage_msg, p| set_progress("Porting .mrpack Modpack...", stage_msg, Some(p)),
-                    )
+                    && let Ok((pack, rows, count)) =
+                        horizon_port_pack::android_port::port_modpack_natively(
+                            &target,
+                            &request.home,
+                            &|stage_msg, p| {
+                                set_progress("Porting .mrpack Modpack...", stage_msg, Some(p))
+                            },
+                        )
                 {
                     transpiled_msg = Some(format!(
                         "تم تجهيز «{}» ونقل {count} مودات من {} ملفات؛ جاهزة داخل اللعبة.",
@@ -1049,13 +1103,20 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
                         rows.len()
                     ));
                 } else if ext == "hpack"
-                    && let Ok(count) = horizon_client::jar_transpiler::install_hpack_modpack(&target, &request.home)
+                    && let Ok(count) = horizon_client::jar_transpiler::install_hpack_modpack(
+                        &target,
+                        &request.home,
+                    )
                 {
                     transpiled_msg = Some(format!(
                         "تم تثبيت حزمة مودات Horizon «{mod_id}» وتفعيل {count} مودات؛ جاهزة داخل اللعبة."
                     ));
                 } else if ext == "jar"
-                    && let Ok(transpiled) = horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(&target, &request.home)
+                    && let Ok(transpiled) =
+                        horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(
+                            &target,
+                            &request.home,
+                        )
                 {
                     on.disabled.remove(&transpiled.id);
                     on.enabled.insert(transpiled.id.clone());
@@ -1129,11 +1190,7 @@ pub fn resolve(choice: Choice) {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned();
-            let dir = c
-                .target
-                .parent()
-                .ok_or("مجلد المحتوى غير صالح")?
-                .to_owned();
+            let dir = c.target.parent().ok_or("مجلد المحتوى غير صالح")?.to_owned();
             for i in 1..=10000 {
                 let candidate = dir.join(format!("{stem} ({i}).{ext}"));
                 if !candidate.exists() {
@@ -1163,7 +1220,11 @@ pub fn resolve(choice: Choice) {
             on.disabled.remove(mod_id);
             on.enabled.insert(mod_id.to_owned());
             if fname.ends_with(".jar")
-                && let Ok(transpiled) = horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(&c.target, profile_root)
+                && let Ok(transpiled) =
+                    horizon_client::jar_transpiler::transpile_jar_to_horizon_mods(
+                        &c.target,
+                        profile_root,
+                    )
             {
                 on.disabled.remove(&transpiled.id);
                 on.enabled.insert(transpiled.id);
@@ -1173,10 +1234,7 @@ pub fn resolve(choice: Choice) {
         Ok(())
     })();
     match result {
-        Ok(()) => imported(
-            "اكتمل الاستيراد. فعّله من المكتبة أو إعدادات اللعبة.",
-            c.kind,
-        ),
+        Ok(()) => imported("اكتمل الاستيراد. فعّله من المكتبة أو إعدادات اللعبة.", c.kind),
         Err(e) => {
             let _ = std::fs::remove_file(c.staged);
             notice(format!("تعذّر الاستيراد: {e}"), false);
@@ -1211,10 +1269,7 @@ pub fn tap(x: f32, y: f32) -> bool {
         .hits
         .iter()
         .find(|(r, _)| {
-            x >= r[0] - 8.0
-                && x <= r[0] + r[2] + 8.0
-                && y >= r[1] - 8.0
-                && y <= r[1] + r[3] + 8.0
+            x >= r[0] - 8.0 && x <= r[0] + r[2] + 8.0 && y >= r[1] - 8.0 && y <= r[1] + r[3] + 8.0
         })
         .map(|(_, c)| *c);
     if let Some(choice) = choice {

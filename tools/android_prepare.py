@@ -8,14 +8,12 @@ All downloads are checked against Mojang's hashes and the repository's pins.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
-import os
 from pathlib import Path
 import subprocess
 import time
 import urllib.request
 import hashlib
 import zipfile
-import tempfile
 
 import lab
 
@@ -144,11 +142,7 @@ def main():
     minecraft = private / 'minecraft'
     manifest, server = download_game(args.version, minecraft)
     java_home = args.java_home or download_jdk(manifest, private / 'jdk')
-    environment = dict(os.environ, JAVA_HOME=str(java_home.resolve()))
-    isolated = Path(tempfile.mkdtemp(prefix='prepare-', dir=private))
-    for key in ['HORIZON_HOME', 'HORIZON_LAUNCHER_HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME']:
-        environment[key] = str(isolated / key.lower())
-    environment.update(HORIZON_LAUNCHER_NO_SELF_UPDATE='1', HORIZON_NO_AUDIO='1')
+    environment = lab.game_env(JAVA_HOME=java_home.resolve())
     subprocess.run(['cargo', 'run', '-p', 'horizon-prepare', '--', '--root', str(ROOT), '--prepare',
                     '--minecraft-dir', str(minecraft), '--server-jar', str(server)],
                    cwd=ROOT, env=environment, check=True)

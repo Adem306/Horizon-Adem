@@ -272,6 +272,8 @@ fn default_toggle_color() -> u32 {
 fn default_toggle_stroke() -> u32 {
     0xFFEADDFF
 }
+pub const MIN_BUTTON_SIZE: f32 = 0.005;
+const MAX_BUTTON_SIZE: f32 = 0.45;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Placement {
@@ -385,7 +387,7 @@ impl Placement {
         if !self.opacity.is_finite() {
             self.opacity = 0.65;
         }
-        self.size = self.size.clamp(0.045, 0.45);
+        self.size = self.size.clamp(MIN_BUTTON_SIZE, MAX_BUTTON_SIZE);
         self.opacity = self.opacity.clamp(0.0, 1.0);
         self.shape = self.shape.min(6);
         self.icon_id = self.icon_id.min(12);
@@ -724,14 +726,22 @@ impl Settings {
         for button in &mut s.custom_buttons {
             if button.key == "action:key.sneak" {
                 button.key = "key.keyboard.left.shift".into();
-                for extra in [&mut button.second_key, &mut button.third_key, &mut button.fourth_key] {
+                for extra in [
+                    &mut button.second_key,
+                    &mut button.third_key,
+                    &mut button.fourth_key,
+                ] {
                     if *extra == "action:key.sneak" || *extra == "key.keyboard.left.shift" {
                         extra.clear();
                     }
                 }
             } else if button.key == "action:key.sprint" {
                 button.key = "key.keyboard.left.control".into();
-                for extra in [&mut button.second_key, &mut button.third_key, &mut button.fourth_key] {
+                for extra in [
+                    &mut button.second_key,
+                    &mut button.third_key,
+                    &mut button.fourth_key,
+                ] {
                     if *extra == "action:key.sprint" || *extra == "key.keyboard.left.control" {
                         extra.clear();
                     }
@@ -862,7 +872,8 @@ impl Settings {
         } else {
             32.0
         };
-        self.custom_buttons.truncate(32);
+        self.custom_buttons
+            .truncate(super::custom::MAX_CUSTOM_BUTTONS);
         for button in &mut self.custom_buttons {
             if button.key.is_empty() {
                 button.key = "key.keyboard.unknown".into();
@@ -878,7 +889,11 @@ impl Settings {
                 button.third_key.clear();
                 button.fourth_key.clear();
             } else {
-                for extra in [&mut button.second_key, &mut button.third_key, &mut button.fourth_key] {
+                for extra in [
+                    &mut button.second_key,
+                    &mut button.third_key,
+                    &mut button.fourth_key,
+                ] {
                     if *extra == "key.keyboard.unknown"
                         || (!extra.is_empty() && !super::CustomButton::valid_token(extra))
                     {
@@ -1414,9 +1429,9 @@ impl Settings {
             return None;
         }
         let clean = Self::sanitize_profile_name(trimmed);
-        Self::list_presets(game_home, style)
-            .into_iter()
-            .find(|p| !p.is_default && (p.name.trim().eq_ignore_ascii_case(trimmed) || p.id == clean))
+        Self::list_presets(game_home, style).into_iter().find(|p| {
+            !p.is_default && (p.name.trim().eq_ignore_ascii_case(trimmed) || p.id == clean)
+        })
     }
 
     /// Saves the current layout under `name`, replacing the existing preset if one with the same
@@ -1529,8 +1544,8 @@ impl Settings {
         bytes: &[u8],
         file_name: &str,
     ) -> std::result::Result<PresetMeta, String> {
-        let value: serde_json::Value = serde_json::from_slice(bytes)
-            .map_err(|e| format!("Invalid control JSON file: {e}"))?;
+        let value: serde_json::Value =
+            serde_json::from_slice(bytes).map_err(|e| format!("Invalid control JSON file: {e}"))?;
         let mut parsed: Self = serde_json::from_value(value.clone())
             .map_err(|e| format!("Unrecognized control preset format: {e}"))?;
         let style = Self::detect_control_style(&value, &parsed);
@@ -1566,11 +1581,12 @@ impl Settings {
             parsed.preset_description.trim().chars().take(120).collect()
         };
 
-        let target_id = if let Some(existing) = Self::find_preset_by_name(game_home, style, &display_name) {
-            existing.id
-        } else {
-            Self::allocate_unique_preset_id(game_home, style, &display_name)
-        };
+        let target_id =
+            if let Some(existing) = Self::find_preset_by_name(game_home, style, &display_name) {
+                existing.id
+            } else {
+                Self::allocate_unique_preset_id(game_home, style, &display_name)
+            };
 
         parsed.control_style = style;
         parsed.preset_id = target_id.clone();
@@ -1693,6 +1709,12 @@ impl Settings {
                 fourth_key: String::new(),
                 custom_label: label.into(),
                 always_visible: in_menu,
+                raw_keycodes: None,
+                zalith_position: None,
+                drawer_group: None,
+                drawer_trigger: false,
+                drawer_orientation: None,
+                source_extra_properties: Default::default(),
                 layouts: [p; 3],
             }
         };
@@ -2107,11 +2129,7 @@ impl Settings {
     }
     pub fn control_label(&self, c: Control) -> &str {
         let custom = self.control_labels[c as usize].trim();
-        if custom.is_empty() {
-            c.name()
-        } else {
-            custom
-        }
+        if custom.is_empty() { c.name() } else { custom }
     }
     pub fn slot(&self, c: Control) -> usize {
         match c {
@@ -2472,7 +2490,10 @@ mod tests {
         goy.custom_buttons = vec![btn.clone()];
         let mut val = serde_json::to_value(&goy).unwrap();
         val.as_object_mut().unwrap().remove("control_style");
-        assert_eq!(Settings::detect_control_style(&val, &goy), ControlStyle::GoyControl);
+        assert_eq!(
+            Settings::detect_control_style(&val, &goy),
+            ControlStyle::GoyControl
+        );
 
         // MCPE sanitize clears all secondary slots including fourth_key
         let mut mcpe = Settings::default();

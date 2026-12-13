@@ -30,6 +30,7 @@ pub fn set_current_hud_opacity_scale(scale: f32) {
 
 pub mod custom;
 pub mod editor;
+pub mod zalith;
 pub use custom::CustomButton;
 pub use editor::{Editor, EditorDragKind, PickerStep};
 pub mod layout;
@@ -205,6 +206,7 @@ pub struct TouchControls {
     custom_fingers: BTreeMap<u64, Vec<String>>,
     custom_last_pos: BTreeMap<u64, [f32; 2]>,
     custom_swipe_btn: BTreeMap<u64, usize>,
+    open_drawers: BTreeSet<u16>,
     builtin_swipe_ctrl: BTreeMap<u64, Control>,
     latched_custom_buttons: BTreeSet<usize>,
     latched_controls: u16,
@@ -214,6 +216,7 @@ pub struct TouchControls {
     tap_aim: Option<[f32; 2]>,
     pending_tap: Option<bool>,
     aspect: f32,
+    viewport_size: [u32; 2],
     pub chat_requested: bool,
     pub settings_requested: bool,
     pub debug_requested: bool,
@@ -254,6 +257,7 @@ impl Default for TouchControls {
             custom_fingers: BTreeMap::new(),
             custom_last_pos: BTreeMap::new(),
             custom_swipe_btn: BTreeMap::new(),
+            open_drawers: BTreeSet::new(),
             builtin_swipe_ctrl: BTreeMap::new(),
             latched_custom_buttons: BTreeSet::new(),
             latched_controls: 0,
@@ -263,6 +267,7 @@ impl Default for TouchControls {
             tap_aim: None,
             pending_tap: None,
             aspect: 0.0,
+            viewport_size: [1920, 1080],
             chat_requested: false,
             settings_requested: false,
             debug_requested: false,
@@ -336,7 +341,10 @@ impl TouchControls {
     /// The surface size. The caller owns `settings`: the game and the launcher
     /// assign them from the player's saved layout, so this never touches disk.
     pub fn viewport(&mut self, width: u32, height: u32) {
-        self.aspect = width.max(1) as f32 / height.max(1) as f32;
+        let width = width.max(1);
+        let height = height.max(1);
+        self.aspect = width as f32 / height as f32;
+        self.viewport_size = [width, height];
     }
     pub fn aspect(&self) -> f32 {
         if self.aspect > 0.0 {
@@ -636,7 +644,16 @@ impl TouchControls {
                 let rect = [nx * w, ny * h, nw * w, nh * h];
                 let held = Self::button(control).is_some_and(|bt| state.held(bt));
                 let toggled = (self.latched_controls & (1 << (control as u16))) != 0;
-                draw_goy_static_button(b, a, rect, &p, self.settings.control_label(control), held, toggled, opacity);
+                draw_goy_static_button(
+                    b,
+                    a,
+                    rect,
+                    &p,
+                    self.settings.control_label(control),
+                    held,
+                    toggled,
+                    opacity,
+                );
                 continue;
             }
             if control == Control::Move
@@ -1581,7 +1598,9 @@ fn bedrock_sprite(a: &HudAtlas, name: &str, pressed: bool) -> Option<crate::hud:
         }
     }
     if pressed {
-        a.sprites.get(&format!("gui/bedrock/{name}_pressed")).copied()
+        a.sprites
+            .get(&format!("gui/bedrock/{name}_pressed"))
+            .copied()
     } else {
         a.sprites.get(&format!("gui/bedrock/{name}")).copied()
     }
@@ -1931,7 +1950,6 @@ pub fn draw_goy_static_button(
                 let b0 = scale_pt(pts[i], sm + t);
                 let b1 = scale_pt(pts[(i + 1) % n], sm + t);
                 b.quad([a0, b0, b1, a1], uv, stroke_c);
-
             }
         }
     };
@@ -2217,14 +2235,7 @@ fn region_rect(
     control_quad(b, a, x, y, w, h, r, color);
 }
 
-fn region(
-    b: &mut HudBatch,
-    a: &HudAtlas,
-    name: &str,
-    src: [f32; 4],
-    dst: [f32; 4],
-    color: u32,
-) {
+fn region(b: &mut HudBatch, a: &HudAtlas, name: &str, src: [f32; 4], dst: [f32; 4], color: u32) {
     if let Some(r) = bedrock_sprite(a, name, false) {
         region_rect(b, a, r, src, dst, color);
     }

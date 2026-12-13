@@ -488,15 +488,7 @@ pub(super) fn button(
     if !accent {
         ui.stroke_rounded(x, y, w, h, radius, 2.0, my3_border());
     } else {
-        ui.stroke_rounded(
-            x,
-            y,
-            w,
-            h,
-            radius,
-            2.0,
-            color::with_alpha(my3_text(), 0.24),
-        );
+        ui.stroke_rounded(x, y, w, h, radius, 2.0, color::with_alpha(my3_text(), 0.24));
     }
     let padding = (w * 0.055).clamp(4.0, 9.0);
     let avail_w = (w - 2.0 * padding).max(16.0);
@@ -574,8 +566,21 @@ fn draw_setting_card(
     if let SettingControl::SectionHeader(badge, icon) = right_control {
         ui.rounded(x, y + 5.0, w, h - 8.0, 8.0, my3_surface());
         ui.stroke_rounded(x, y + 5.0, w, h - 8.0, 8.0, 2.0, my3_border());
-        ui.rounded(x + 12.0, y + (h - 34.0) * 0.5 + 1.0, 34.0, 34.0, 6.0, my3_accent_soft());
-        ui.icon(icon, x + 20.0, y + (h - 18.0) * 0.5 + 1.0, 18.0, my3_accent());
+        ui.rounded(
+            x + 12.0,
+            y + (h - 34.0) * 0.5 + 1.0,
+            34.0,
+            34.0,
+            6.0,
+            my3_accent_soft(),
+        );
+        ui.icon(
+            icon,
+            x + 20.0,
+            y + (h - 18.0) * 0.5 + 1.0,
+            18.0,
+            my3_accent(),
+        );
         let text_max = (w - 174.0).max(90.0);
         let fitted_title = ui.fit_text(Face::SemiBold, 14.0, title, text_max);
         ui.text(
@@ -717,15 +722,16 @@ fn draw_setting_card(
             let val_x = plus_rect[0] - val_w - 6.0;
             let minus_rect = [val_x - 42.0 - 6.0, y + (h - 42.0) * 0.5, 42.0, 42.0];
 
-            ui.rounded(
+            ui.rounded(val_x, y + (h - 42.0) * 0.5, val_w, 42.0, 8.0, my3_surface());
+            ui.stroke_rounded(
                 val_x,
                 y + (h - 42.0) * 0.5,
                 val_w,
                 42.0,
                 8.0,
-                my3_surface(),
+                2.0,
+                my3_border(),
             );
-            ui.stroke_rounded(val_x, y + (h - 42.0) * 0.5, val_w, 42.0, 8.0, 2.0, my3_border());
             let fitted_v = ui.fit_text(Face::SemiBold, 13.5, value_label, val_w - 10.0);
             let tw = ui.measure(Face::SemiBold, 13.5, &fitted_v);
             ui.text(
@@ -773,9 +779,8 @@ fn draw_setting_card(
             let bar_w = (track_w - 20.0).max(24.0);
             let bar_y = pill_y + 23.0;
             let t = fraction.clamp(0.0, 1.0);
-            let is_dragging = ACTIVE_SLIDER_DRAG.with(|c| {
-                c.get().is_some_and(|(_, bx, _)| (bx - bar_x).abs() < 1.0)
-            });
+            let is_dragging = ACTIVE_SLIDER_DRAG
+                .with(|c| c.get().is_some_and(|(_, bx, _)| (bx - bar_x).abs() < 1.0));
             ui.m3_expressive_slider(bar_x, bar_y, bar_w, 6.0, t, is_dragging);
 
             let left_half = [track_x, pill_y, track_w * 0.5, 36.0];
@@ -883,7 +888,15 @@ fn draw_my3_progress_view(
     let card_y = (h * 0.14).clamp(58.0, 88.0);
     let card_h = (h - card_y - 20.0).clamp(218.0, 326.0);
     ui.rounded(content_x, card_y, content_w, card_h, 10.0, my3_surface());
-    ui.stroke_rounded(content_x, card_y, content_w, card_h, 10.0, 2.0, my3_border());
+    ui.stroke_rounded(
+        content_x,
+        card_y,
+        content_w,
+        card_h,
+        10.0,
+        2.0,
+        my3_border(),
+    );
 
     let inner_x = content_x + 18.0;
     let inner_w = (content_w - 36.0).max(120.0);
@@ -999,7 +1012,15 @@ fn draw_my3_progress_view(
     // 2. Material 2026 (M3 Expressive) Wavy Linear Progress Indicator & Morphing Spinner
     let bar_y = head_y + 56.0;
     let bar_h = 14.0;
-    ui.m3_wavy_progress(inner_x, bar_y, inner_w, bar_h, clamped, shimmer_phase, paused);
+    ui.m3_wavy_progress(
+        inner_x,
+        bar_y,
+        inner_w,
+        bar_h,
+        clamped,
+        shimmer_phase,
+        paused,
+    );
     if !paused {
         ui.m3_wavy_circular_spinner(pct_pill_x - 16.0, head_y + 13.0, 8.5, shimmer_phase);
     }
@@ -1008,7 +1029,15 @@ fn draw_my3_progress_view(
     let telem_y = bar_y + 22.0;
     let telem_h = 34.0;
     ui.rounded(inner_x, telem_y, inner_w, telem_h, 8.0, my3_card_bg());
-    ui.stroke_rounded(inner_x, telem_y, inner_w, telem_h, 8.0, 2.0, my3_card_border());
+    ui.stroke_rounded(
+        inner_x,
+        telem_y,
+        inner_w,
+        telem_h,
+        8.0,
+        2.0,
+        my3_card_border(),
+    );
     ui.icon(
         if paused { Icon::Pause } else { Icon::Terminal },
         inner_x + 10.0,
@@ -1117,8 +1146,23 @@ fn draw_my3_progress_view(
     let pause_x = cancel_x - pause_w - 10.0;
 
     let pause_rect = [pause_x, btn_y, pause_w, btn_h];
-    ui.rounded(pause_rect[0], pause_rect[1], pause_rect[2], pause_rect[3], 8.0, my3_pause_bg());
-    ui.stroke_rounded(pause_rect[0], pause_rect[1], pause_rect[2], pause_rect[3], 8.0, 2.0, my3_accent());
+    ui.rounded(
+        pause_rect[0],
+        pause_rect[1],
+        pause_rect[2],
+        pause_rect[3],
+        8.0,
+        my3_pause_bg(),
+    );
+    ui.stroke_rounded(
+        pause_rect[0],
+        pause_rect[1],
+        pause_rect[2],
+        pause_rect[3],
+        8.0,
+        2.0,
+        my3_accent(),
+    );
     ui.icon(
         if paused { Icon::Play } else { Icon::Pause },
         pause_rect[0] + 14.0,
@@ -1137,7 +1181,14 @@ fn draw_my3_progress_view(
     targets.push((pause_rect, pause_action));
 
     let cancel_rect = [cancel_x, btn_y, cancel_w, btn_h];
-    ui.rounded(cancel_rect[0], cancel_rect[1], cancel_rect[2], cancel_rect[3], 8.0, my3_cancel_bg());
+    ui.rounded(
+        cancel_rect[0],
+        cancel_rect[1],
+        cancel_rect[2],
+        cancel_rect[3],
+        8.0,
+        my3_cancel_bg(),
+    );
     ui.stroke_rounded(
         cancel_rect[0],
         cancel_rect[1],
@@ -1461,16 +1512,13 @@ impl Launcher {
                 17.0,
                 ic_col,
             );
-            let face = if selected { Face::SemiBold } else { Face::Medium };
+            let face = if selected {
+                Face::SemiBold
+            } else {
+                Face::Medium
+            };
             let label = ui.fit_text(face, 13.5, page.name(), nw - 44.0);
-            ui.text(
-                face,
-                13.5,
-                nx + 41.0,
-                ny + (nav_h - 19.0) * 0.5,
-                fg,
-                &label,
-            );
+            ui.text(face, 13.5, nx + 41.0, ny + (nav_h - 19.0) * 0.5, fg, &label);
             self.targets
                 .push(([nx, ny, nw, nav_h], Action::Page(*page)));
         }
@@ -1570,10 +1618,8 @@ impl Launcher {
                     };
                 let paused = self.install_paused.load(Ordering::Relaxed);
                 self.install_transfer.observe(done_mib, paused);
-                let sub_left = format!(
-                    "Minecraft 26.3 • الملف {}",
-                    self.catalog.config.profile + 1
-                );
+                let sub_left =
+                    format!("Minecraft 26.3 • الملف {}", self.catalog.config.profile + 1);
                 let sub_right = format!(
                     "{done_mib:.1} / {total_mib:.1} MiB ({:.0}%)",
                     overall * 100.0
@@ -1641,11 +1687,31 @@ impl Launcher {
                 let bento_h = (total_avail_h - hero_h - notice_h - v_gap * 2.0).max(94.0);
 
                 // Mandatory Archive & Migration Notice: Horizon Android -> Diamond Launcher + Discord CTA
-                ui.rounded(content_x, notice_y, content_w, notice_h, 8.0, mc_diamond_soft());
-                ui.stroke_rounded(content_x, notice_y, content_w, notice_h, 8.0, 2.0, mc_diamond_accent());
+                ui.rounded(
+                    content_x,
+                    notice_y,
+                    content_w,
+                    notice_h,
+                    8.0,
+                    mc_diamond_soft(),
+                );
+                ui.stroke_rounded(
+                    content_x,
+                    notice_y,
+                    content_w,
+                    notice_h,
+                    8.0,
+                    2.0,
+                    mc_diamond_accent(),
+                );
                 let (disc_r, text_w) = if narrow_play {
                     (
-                        [content_x + 12.0, notice_y + 42.0, (content_w - 24.0).max(96.0), 38.0],
+                        [
+                            content_x + 12.0,
+                            notice_y + 42.0,
+                            (content_w - 24.0).max(96.0),
+                            38.0,
+                        ],
                         (content_w - 24.0).max(80.0),
                     )
                 } else {
@@ -1678,7 +1744,14 @@ impl Launcher {
                     my3_text(),
                     "سيتم قريبًا أرشفة Horizon Android واستبداله بـ Diamond Launcher.",
                 );
-                ui.rounded(disc_r[0], disc_r[1], disc_r[2], disc_r[3], 6.0, my3_accent());
+                ui.rounded(
+                    disc_r[0],
+                    disc_r[1],
+                    disc_r[2],
+                    disc_r[3],
+                    6.0,
+                    my3_accent(),
+                );
                 ui.stroke_rounded(
                     disc_r[0],
                     disc_r[1],
@@ -1699,7 +1772,15 @@ impl Launcher {
 
                 // 1. Obsidian Minecraft Hero Banner Card with crisp 2px pixel frame & Split Button CTA
                 ui.m3_tonal_card(content_x, card_y, content_w, hero_h, 18.0, true);
-                ui.stroke_rounded(content_x, card_y, content_w, hero_h, 18.0, 2.0, my3_border());
+                ui.stroke_rounded(
+                    content_x,
+                    card_y,
+                    content_w,
+                    hero_h,
+                    18.0,
+                    2.0,
+                    my3_border(),
+                );
                 ui.rounded(
                     content_x + 16.0,
                     card_y + 14.0,
@@ -1738,8 +1819,23 @@ impl Launcher {
                 let split_h = 44.0;
 
                 if is_launching && installed {
-                    ui.rounded(split_x, split_y, split_total_w, split_h, 12.0, my3_accent_soft());
-                    ui.stroke_rounded(split_x, split_y, split_total_w, split_h, 12.0, 1.5, my3_accent());
+                    ui.rounded(
+                        split_x,
+                        split_y,
+                        split_total_w,
+                        split_h,
+                        12.0,
+                        my3_accent_soft(),
+                    );
+                    ui.stroke_rounded(
+                        split_x,
+                        split_y,
+                        split_total_w,
+                        split_h,
+                        12.0,
+                        1.5,
+                        my3_accent(),
+                    );
                     ui.m3_wavy_circular_spinner(
                         split_x + 22.0,
                         split_y + 16.0,
@@ -1943,8 +2039,7 @@ impl Launcher {
                 };
                 let max_lines = ((bento_h - 64.0) / 18.0).floor().clamp(1.0, 3.0) as usize;
                 for (index, line) in changelog_lines.iter().take(max_lines).enumerate() {
-                    let fitted =
-                        ui.fit_text(Face::Regular, 11.8, line, (left_w - 28.0).max(80.0));
+                    let fitted = ui.fit_text(Face::Regular, 11.8, line, (left_w - 28.0).max(80.0));
                     ui.text(
                         Face::Regular,
                         11.8,
@@ -1979,22 +2074,45 @@ impl Launcher {
                     let rx = content_x + left_w + bento_gap;
                     ui.m3_tonal_card(rx, bento_y, right_w, bento_h, 10.0, false);
                     ui.stroke_rounded(rx, bento_y, right_w, bento_h, 10.0, 2.0, my3_border());
-                    ui.rounded(rx + 14.0, bento_y + 10.0, 28.0, 28.0, 8.0, my3_accent_soft());
-                    ui.icon(Icon::Terminal, rx + 20.0, bento_y + 16.0, 16.0, my3_accent());
-                    let rt_hdr = ui.fit_text(
+                    ui.rounded(
+                        rx + 14.0,
+                        bento_y + 10.0,
+                        28.0,
+                        28.0,
+                        8.0,
+                        my3_accent_soft(),
+                    );
+                    ui.icon(
+                        Icon::Terminal,
+                        rx + 20.0,
+                        bento_y + 16.0,
+                        16.0,
+                        my3_accent(),
+                    );
+                    let rt_hdr =
+                        ui.fit_text(Face::SemiBold, 12.5, "محرك مودات Horizon", right_w - 54.0);
+                    ui.text(
                         Face::SemiBold,
                         12.5,
-                        "محرك مودات Horizon",
-                        right_w - 54.0,
+                        rx + 48.0,
+                        bento_y + 10.0,
+                        my3_text(),
+                        &rt_hdr,
                     );
-                    ui.text(Face::SemiBold, 12.5, rx + 48.0, bento_y + 10.0, my3_text(), &rt_hdr);
                     let rt_sub = ui.fit_text(
                         Face::Regular,
                         10.5,
                         "مودات Horizon الرسمية • محرك داخلي",
                         right_w - 54.0,
                     );
-                    ui.text(Face::Regular, 10.5, rx + 48.0, bento_y + 25.0, my3_accent(), &rt_sub);
+                    ui.text(
+                        Face::Regular,
+                        10.5,
+                        rx + 48.0,
+                        bento_y + 25.0,
+                        my3_accent(),
+                        &rt_sub,
+                    );
 
                     let active_mods = self
                         .catalog
@@ -2022,13 +2140,17 @@ impl Launcher {
                     let stat2 = ui.fit_text(
                         Face::Medium,
                         11.2,
-                        &format!(
-                            "• الشيدرز: {} مفعّل • 60 مود مضمّن جاهز",
-                            active_shaders
-                        ),
+                        &format!("• الشيدرز: {} مفعّل • 60 مود مضمّن جاهز", active_shaders),
                         right_w - 28.0,
                     );
-                    ui.text(Face::Medium, 11.2, rx + 14.0, bento_y + 45.0, my3_text(), &stat1);
+                    ui.text(
+                        Face::Medium,
+                        11.2,
+                        rx + 14.0,
+                        bento_y + 45.0,
+                        my3_text(),
+                        &stat1,
+                    );
                     if bento_h >= 118.0 {
                         ui.text(
                             Face::Medium,
@@ -2237,8 +2359,12 @@ impl Launcher {
             let bundled_start = page_start.min(bundled.len());
             let bundled_end = page_end.min(bundled.len());
             let page_bundled = &bundled[bundled_start..bundled_end];
-            let cat_start = page_start.saturating_sub(bundled.len()).min(catalog_rows.len());
-            let cat_end = page_end.saturating_sub(bundled.len()).min(catalog_rows.len());
+            let cat_start = page_start
+                .saturating_sub(bundled.len())
+                .min(catalog_rows.len());
+            let cat_end = page_end
+                .saturating_sub(bundled.len())
+                .min(catalog_rows.len());
             let page_catalog_rows = &catalog_rows[cat_start..cat_end];
 
             let row_h = 82.0;
@@ -2283,7 +2409,11 @@ impl Launcher {
                     74.0,
                     8.0,
                     2.0,
-                    if enabled { my3_accent() } else { my3_card_border() },
+                    if enabled {
+                        my3_accent()
+                    } else {
+                        my3_card_border()
+                    },
                 );
 
                 // Project icon: fetched Modrinth PFP if available, else MY3 vector icon badge.
@@ -2527,7 +2657,10 @@ impl Launcher {
                     "Page {page_num} of {total_pages}  •  Showing {shown_first}–{page_end} of {total_horizon_items}"
                 )
             } else {
-                format!("Page {page_num}  •  {} per page", crate::catalog::CATALOG_PAGE_SIZE)
+                format!(
+                    "Page {page_num}  •  {} per page",
+                    crate::catalog::CATALOG_PAGE_SIZE
+                )
             };
             let fitted_page_info = ui.fit_text(
                 Face::Medium,
@@ -2661,10 +2794,7 @@ impl Launcher {
                 my3_text(),
                 "Replace Existing Control Preset?",
             );
-            let line1 = format!(
-                "A control preset named '{}' already exists.",
-                dup_name
-            );
+            let line1 = format!("A control preset named '{}' already exists.", dup_name);
             let fitted1 = ui.fit_text(Face::Regular, 12.0, &line1, mw - 40.0);
             ui.text(
                 Face::Regular,
@@ -2757,7 +2887,15 @@ impl Launcher {
         if let Some(index) = self.focus
             && let Some(([x, y, w, h], _)) = self.targets.get(index)
         {
-            ui.stroke_rounded(*x - 2.0, *y - 2.0, *w + 4.0, *h + 4.0, 9.0, 2.0, my3_accent());
+            ui.stroke_rounded(
+                *x - 2.0,
+                *y - 2.0,
+                *w + 4.0,
+                *h + 4.0,
+                9.0,
+                2.0,
+                my3_accent(),
+            );
             self.cursor = (
                 f64::from((x + w / 2.0) * ui.density),
                 f64::from((y + h / 2.0) * ui.density),
@@ -2805,7 +2943,8 @@ impl Launcher {
         {
             let p = (time.elapsed().as_secs_f32() / 0.26).clamp(0.0, 1.0);
             let spring = horizon_client::ui_theme::motion::spring_expressive_spatial(p);
-            let fade = (1.0 - horizon_client::ui_theme::motion::spring_expressive_effects(p)).clamp(0.0, 1.0);
+            let fade = (1.0 - horizon_client::ui_theme::motion::spring_expressive_effects(p))
+                .clamp(0.0, 1.0);
             let rad = horizon_client::ui_theme::motion::morph_radius(
                 (*h * 0.22).clamp(6.0, 10.0),
                 7.0,
@@ -2902,7 +3041,8 @@ impl Launcher {
         // Top-right 4-segment Material 2026 Connected Button Group for CompilerMode
         let mode_count = CompilerMode::ALL.len();
         let seg_w = if compact { 76.0 } else { 98.0 };
-        let group_x = content_x + content_w - seg_w * (mode_count as f32) - (mode_count as f32 - 1.0) * 3.0;
+        let group_x =
+            content_x + content_w - seg_w * (mode_count as f32) - (mode_count as f32 - 1.0) * 3.0;
         for (i, mode) in CompilerMode::ALL.into_iter().enumerate() {
             let rx = group_x + i as f32 * (seg_w + 3.0);
             let rect = [rx, header_y - 1.0, seg_w, 30.0];
@@ -2926,8 +3066,12 @@ impl Launcher {
         let hint = match self.catalog.compiler_mode {
             CompilerMode::JarMod => "Modrinth mod slug/URL (e.g. appleskin) or .jar path...",
             CompilerMode::Modpack => "Modrinth modpack slug/URL or local .mrpack path...",
-            CompilerMode::DataPackUpgrade => "Enter 1.21 / 26.2 data pack path to upgrade to 26.3...",
-            CompilerMode::NativeSoBuild => "Tap 'Build Native .so' to bundle all active .hmod mods...",
+            CompilerMode::DataPackUpgrade => {
+                "Enter 1.21 / 26.2 data pack path to upgrade to 26.3..."
+            }
+            CompilerMode::NativeSoBuild => {
+                "Tap 'Build Native .so' to bundle all active .hmod mods..."
+            }
         };
         let query_r = ui.text_field(
             content_x,
@@ -2939,7 +3083,8 @@ impl Launcher {
             hint,
             self.catalog.editing == Some("compiler_query"),
         );
-        self.targets.push((query_r, Action::Field("compiler_query")));
+        self.targets
+            .push((query_r, Action::Field("compiler_query")));
 
         button(
             ui,
@@ -2983,11 +3128,30 @@ impl Launcher {
             );
 
             let hdr = format!("{} ({} v{})", res.name, res.mod_id, res.version);
-            let fit_hdr = ui.fit_text(Face::SemiBold, 14.5, &hdr, (content_w - vw - 36.0).max(80.0));
-            ui.text(Face::SemiBold, 14.5, content_x + 14.0, diag_y + 8.0, my3_text(), &fit_hdr);
+            let fit_hdr = ui.fit_text(
+                Face::SemiBold,
+                14.5,
+                &hdr,
+                (content_w - vw - 36.0).max(80.0),
+            );
+            ui.text(
+                Face::SemiBold,
+                14.5,
+                content_x + 14.0,
+                diag_y + 8.0,
+                my3_text(),
+                &fit_hdr,
+            );
 
             let fit_sum = ui.fit_text(Face::Regular, 11.5, &res.summary, content_w - 28.0);
-            ui.text(Face::Regular, 11.5, content_x + 14.0, diag_y + 30.0, my3_muted(), &fit_sum);
+            ui.text(
+                Face::Regular,
+                11.5,
+                content_x + 14.0,
+                diag_y + 30.0,
+                my3_muted(),
+                &fit_sum,
+            );
 
             // 4 Metric Chips (Blocks, Items, 26.3 Recipes, Hooks/Classes)
             let metrics = [
@@ -3023,10 +3187,30 @@ impl Launcher {
                 .map(String::as_str)
                 .unwrap_or("Carried over into horizon-mods/ & horizon-native-mods/");
             let fit_log = ui.fit_text(Face::Mono, 11.2, log_line, content_w - 28.0);
-            ui.text(Face::Mono, 11.2, content_x + 14.0, diag_y + 80.0, my3_text(), &fit_log);
+            ui.text(
+                Face::Mono,
+                11.2,
+                content_x + 14.0,
+                diag_y + 80.0,
+                my3_text(),
+                &fit_log,
+            );
         } else {
-            ui.rounded(content_x + 14.0, diag_y + 12.0, 38.0, 38.0, 10.0, my3_accent_soft());
-            ui.icon(Icon::Terminal, content_x + 23.0, diag_y + 21.0, 20.0, my3_accent());
+            ui.rounded(
+                content_x + 14.0,
+                diag_y + 12.0,
+                38.0,
+                38.0,
+                10.0,
+                my3_accent_soft(),
+            );
+            ui.icon(
+                Icon::Terminal,
+                content_x + 23.0,
+                diag_y + 21.0,
+                20.0,
+                my3_accent(),
+            );
             ui.text(
                 Face::SemiBold,
                 14.5,
@@ -3037,7 +3221,14 @@ impl Launcher {
             );
             let sub = "Carries over 1.21+ blocks, items, fluids, 26.3 recipes, loot tables & worldgen + synthesizes Hook API 415.";
             let fit_sub = ui.fit_text(Face::Regular, 11.5, sub, content_w - 76.0);
-            ui.text(Face::Regular, 11.5, content_x + 62.0, diag_y + 31.0, my3_muted(), &fit_sub);
+            ui.text(
+                Face::Regular,
+                11.5,
+                content_x + 62.0,
+                diag_y + 31.0,
+                my3_muted(),
+                &fit_sub,
+            );
 
             for (i, line) in self.catalog.compiler_logs.iter().take(2).enumerate() {
                 let fit_l = ui.fit_text(Face::Mono, 10.5, line, content_w - 28.0);
@@ -3087,14 +3278,35 @@ impl Launcher {
             }
             ui.rounded(content_x, y, content_w, card_h, 8.0, my3_card_bg());
             ui.stroke_rounded(content_x, y, content_w, card_h, 8.0, 2.0, my3_card_border());
-            ui.rounded(content_x + 10.0, y + 8.0, 36.0, 36.0, 9.0, my3_accent_soft());
+            ui.rounded(
+                content_x + 10.0,
+                y + 8.0,
+                36.0,
+                36.0,
+                9.0,
+                my3_accent_soft(),
+            );
             ui.icon(Icon::Mods, content_x + 19.0, y + 17.0, 18.0, my3_accent());
 
             let max_tw = (content_w - 190.0).max(70.0);
             let fit_t = ui.fit_text(Face::SemiBold, 13.8, &item.title, max_tw);
-            ui.text(Face::SemiBold, 13.8, content_x + 56.0, y + 7.0, my3_text(), &fit_t);
+            ui.text(
+                Face::SemiBold,
+                13.8,
+                content_x + 56.0,
+                y + 7.0,
+                my3_text(),
+                &fit_t,
+            );
             let fit_s = ui.fit_text(Face::Regular, 11.0, &item.subtitle, max_tw);
-            ui.text(Face::Regular, 11.0, content_x + 56.0, y + 27.0, my3_muted(), &fit_s);
+            ui.text(
+                Face::Regular,
+                11.0,
+                content_x + 56.0,
+                y + 27.0,
+                my3_muted(),
+                &fit_s,
+            );
 
             button(
                 ui,
@@ -3151,8 +3363,10 @@ impl Launcher {
             self.catalog.installed_sub_tab == InstalledSubTab::Library,
             Some(Icon::Installed),
         );
-        self.targets
-            .push((lib_rect, Action::SetInstalledSubTab(InstalledSubTab::Library)));
+        self.targets.push((
+            lib_rect,
+            Action::SetInstalledSubTab(InstalledSubTab::Library),
+        ));
         ui.m3_connected_segment(
             fm_rect,
             1,
@@ -3161,8 +3375,10 @@ impl Launcher {
             self.catalog.installed_sub_tab == InstalledSubTab::FileManager,
             Some(Icon::Folder),
         );
-        self.targets
-            .push((fm_rect, Action::SetInstalledSubTab(InstalledSubTab::FileManager)));
+        self.targets.push((
+            fm_rect,
+            Action::SetInstalledSubTab(InstalledSubTab::FileManager),
+        ));
 
         if self.catalog.installed_sub_tab == InstalledSubTab::Library {
             // Row 1: Search filter input + Sort selector + Quick Import CTA
@@ -3236,12 +3452,7 @@ impl Launcher {
                     InstalledFilter::Packs => Some(Icon::Packs),
                     InstalledFilter::Shaders => Some(Icon::Shaders),
                 };
-                ui.m3_filter_chip(
-                    pr,
-                    &lbl,
-                    self.catalog.installed_filter == filter,
-                    f_icon,
-                );
+                ui.m3_filter_chip(pr, &lbl, self.catalog.installed_filter == filter, f_icon);
                 self.targets.push((pr, Action::SetInstalledFilter(filter)));
             }
 
@@ -3399,12 +3610,7 @@ impl Launcher {
                     .icons
                     .get(&item.file)
                     .map(|v| (item.file.as_str(), v))
-                    .or_else(|| {
-                        self.catalog
-                            .icons
-                            .get(raw_stem)
-                            .map(|v| (raw_stem, v))
-                    })
+                    .or_else(|| self.catalog.icons.get(raw_stem).map(|v| (raw_stem, v)))
                     .or_else(|| {
                         self.catalog
                             .icons
@@ -3442,7 +3648,11 @@ impl Launcher {
                     );
                 }
 
-                let status_str = if item.enabled { "مفعّل" } else { "معطّل" };
+                let status_str = if item.enabled {
+                    "مفعّل"
+                } else {
+                    "معطّل"
+                };
                 let status_w = 56.0;
                 let text_x = content_x + 64.0;
                 let max_title_w = (content_w - 280.0 - status_w).max(60.0);
@@ -3491,7 +3701,9 @@ impl Launcher {
                 );
 
                 // Enable/Disable M3 switch + Export & Delete buttons
-                let switch_t = self.anim.step_switch(&format!("local_{}", item.file), item.enabled, 0.016);
+                let switch_t =
+                    self.anim
+                        .step_switch(&format!("local_{}", item.file), item.enabled, 0.016);
                 ui.m3_switch_animated(toggle_r[0] + 2.0, y + 17.0, switch_t);
                 if let Some(c) = ui.clip_rect(toggle_r) {
                     self.targets.push((c, Action::ToggleLocal(orig_idx)));
@@ -3853,32 +4065,25 @@ impl Launcher {
                     my3_surface_high()
                 },
             );
-            ui.icon(
-                entry_icon,
-                content_x + 53.0,
-                y + 19.0,
-                18.0,
-                tag_col,
-            );
+            ui.icon(entry_icon, content_x + 53.0, y + 19.0, 18.0, tag_col);
 
             let tx = content_x + 88.0;
             let badge_w = 40.0;
             let max_tw = (content_w - 96.0 - actions_w).max(50.0);
             let title_max = (max_tw - badge_w - 8.0).max(40.0);
             let fit_name = ui.fit_text(Face::SemiBold, 13.8, &entry.name, title_max);
-            let name_w = ui.text(
-                Face::SemiBold,
-                13.8,
-                tx,
-                y + 7.0,
-                my3_text(),
-                &fit_name,
-            );
+            let name_w = ui.text(Face::SemiBold, 13.8, tx, y + 7.0, my3_text(), &fit_name);
             let bx = tx + name_w + 6.0;
             if bx + badge_w <= tx + max_tw {
                 ui.rounded(bx, y + 8.0, badge_w, 18.0, 4.0, my3_surface_high());
                 ui.stroke_rounded(bx, y + 8.0, badge_w, 18.0, 4.0, 1.5, tag_col);
-                ui.centered_fit(Face::SemiBold, 9.5, [bx, y + 8.0, badge_w, 18.0], tag_col, type_tag);
+                ui.centered_fit(
+                    Face::SemiBold,
+                    9.5,
+                    [bx, y + 8.0, badge_w, 18.0],
+                    tag_col,
+                    type_tag,
+                );
             }
             let meta_line = if entry.is_dir {
                 format!("مجلد • {} عنصر • اضغط للفتح", entry.size_bytes)
@@ -4180,13 +4385,27 @@ impl Launcher {
                     details.size_bytes,
                     details.modified_label
                 );
-                ui.hint_line(mx + 20.0, my + 44.0, mw - 84.0, &meta_summary, mc_diamond_accent());
+                ui.hint_line(
+                    mx + 20.0,
+                    my + 44.0,
+                    mw - 84.0,
+                    &meta_summary,
+                    mc_diamond_accent(),
+                );
                 ui.fill(mx + 18.0, my + 68.0, mw - 36.0, 2.0, my3_border());
 
                 let box_y = my + 78.0;
                 let box_h = (mh - 144.0).max(60.0);
                 ui.rounded(mx + 18.0, box_y, mw - 36.0, box_h, 8.0, my3_card_bg());
-                ui.stroke_rounded(mx + 18.0, box_y, mw - 36.0, box_h, 8.0, 2.0, my3_card_border());
+                ui.stroke_rounded(
+                    mx + 18.0,
+                    box_y,
+                    mw - 36.0,
+                    box_h,
+                    8.0,
+                    2.0,
+                    my3_card_border(),
+                );
                 ui.set_clip(Some([mx + 22.0, box_y + 4.0, mw - 44.0, box_h - 8.0]));
                 for (i, line) in details.preview_lines.iter().enumerate() {
                     let ly = box_y + 8.0 + i as f32 * 18.0;
@@ -4371,7 +4590,13 @@ impl Launcher {
             2.0,
             mc_diamond_accent(),
         );
-        ui.centered_fit(Face::SemiBold, 11.5, badge_r, mc_diamond_accent(), &badge_text);
+        ui.centered_fit(
+            Face::SemiBold,
+            11.5,
+            badge_r,
+            mc_diamond_accent(),
+            &badge_text,
+        );
 
         // Changelog Content Box
         let box_y = head_y + 56.0;
@@ -5685,7 +5910,11 @@ impl Launcher {
                     let p_title = format!(
                         "{} • {} • {}",
                         theme_cfg.preset.label(),
-                        if resolved.is_light { "فاتح" } else { "داكن" },
+                        if resolved.is_light {
+                            "فاتح"
+                        } else {
+                            "داكن"
+                        },
                         theme_cfg.background_mode.label()
                     );
                     let fit_pt =
@@ -6243,11 +6472,7 @@ impl Launcher {
                     (
                         &editor_title,
                         editor_sub,
-                        SettingControl::Button(
-                            "تخصيص التحكم",
-                            Action::OpenControlEditor,
-                            true,
-                        ),
+                        SettingControl::Button("تخصيص التحكم", Action::OpenControlEditor, true),
                     ),
                     (
                         &preset_row_title,
@@ -6257,7 +6482,11 @@ impl Launcher {
                     (
                         "استيراد التحكم من مدير الملفات",
                         "اختر ملف تحكم .json؛ يكتشف MCPE أو GoyControl تلقائيًا ويحفظه في مجلده",
-                        SettingControl::Button("استيراد التحكم", Action::ImportControlProfile, true),
+                        SettingControl::Button(
+                            "استيراد التحكم",
+                            Action::ImportControlProfile,
+                            true,
+                        ),
                     ),
                     (
                         "تصدير إعداد التحكم الحالي",
@@ -6625,7 +6854,12 @@ impl Launcher {
                     let r_export = [r_import[0] + btn_w_sm + btn_gap, btn_y_wb, btn_w_sm, 36.0];
                     for (rect, lbl, act, primary) in [
                         (r_editor, "فتح المحرر", Action::OpenControlEditor, true),
-                        (r_import, "استيراد JSON", Action::ImportControlProfile, false),
+                        (
+                            r_import,
+                            "استيراد JSON",
+                            Action::ImportControlProfile,
+                            false,
+                        ),
                         (r_export, "تصدير وحفظ", Action::ExportControlProfile, false),
                     ] {
                         button(ui, &mut self.targets, rect, lbl, act, primary);
@@ -6889,7 +7123,12 @@ impl Launcher {
                     button(
                         ui,
                         &mut self.targets,
-                        [content_x + content_w - act_btn_w * 2.0 - 20.0, btn_y, act_btn_w, 44.0],
+                        [
+                            content_x + content_w - act_btn_w * 2.0 - 20.0,
+                            btn_y,
+                            act_btn_w,
+                            44.0,
+                        ],
                         "الحسابات المحفوظة",
                         Action::SavedAccounts,
                         false,
@@ -6897,7 +7136,12 @@ impl Launcher {
                     button(
                         ui,
                         &mut self.targets,
-                        [content_x + content_w - act_btn_w - 12.0, btn_y, act_btn_w, 44.0],
+                        [
+                            content_x + content_w - act_btn_w - 12.0,
+                            btn_y,
+                            act_btn_w,
+                            44.0,
+                        ],
                         "تسجيل الخروج",
                         Action::SignOut,
                         false,
@@ -6906,7 +7150,12 @@ impl Launcher {
                     button(
                         ui,
                         &mut self.targets,
-                        [content_x + content_w - act_btn_w - 12.0, btn_y, act_btn_w, 44.0],
+                        [
+                            content_x + content_w - act_btn_w - 12.0,
+                            btn_y,
+                            act_btn_w,
+                            44.0,
+                        ],
                         "الحسابات المحفوظة",
                         Action::SavedAccounts,
                         false,
@@ -6975,8 +7224,22 @@ impl Launcher {
                     let t_max = (content_w - cta_w - 36.0).max(90.0);
                     let fit_t = ui.fit_text(Face::SemiBold, 15.5, title, t_max);
                     let fit_s = ui.fit_text(Face::Regular, 12.5, sub, t_max);
-                    ui.text(Face::SemiBold, 15.5, content_x + 16.0, cur_y + 11.0, my3_text(), &fit_t);
-                    ui.text(Face::Regular, 12.5, content_x + 16.0, cur_y + 36.0, my3_muted(), &fit_s);
+                    ui.text(
+                        Face::SemiBold,
+                        15.5,
+                        content_x + 16.0,
+                        cur_y + 11.0,
+                        my3_text(),
+                        &fit_t,
+                    );
+                    ui.text(
+                        Face::Regular,
+                        12.5,
+                        content_x + 16.0,
+                        cur_y + 36.0,
+                        my3_muted(),
+                        &fit_s,
+                    );
                     button(
                         ui,
                         &mut self.targets,
@@ -7471,9 +7734,12 @@ impl Launcher {
                 let touch = horizon_client::touch::Settings::load_from(
                     &game_home.join("horizon-touch.json"),
                 );
-                let clean = horizon_client::touch::Settings::sanitize_profile_name(&touch.preset_id);
+                let clean =
+                    horizon_client::touch::Settings::sanitize_profile_name(&touch.preset_id);
                 let suggested_name = format!("horizon-controls-{clean}.json");
-                if let Ok(saved_path) = touch.export_profile(&self.home, &game_home, &touch.preset_id) {
+                if let Ok(saved_path) =
+                    touch.export_profile(&self.home, &game_home, &touch.preset_id)
+                {
                     self.catalog.fm_clipboard = Some((vec![saved_path], false));
                 }
                 match serde_json::to_vec_pretty(&touch) {
@@ -7516,7 +7782,7 @@ impl Launcher {
                 match crate::documents::begin_control_import(game_home) {
                     Ok(()) => {
                         self.catalog.status =
-                            "اختر ملف تحكم .json — سيكتشف Horizon نوع MCPE أو GoyControl تلقائيًا ويحفظه في المجلد الصحيح."
+                            "اختر ملف تحكم .json — سيكتشف Horizon تخطيطات Zalith V8 أو MCPE أو GoyControl ويحفظها دون استبدال التخطيطات السابقة."
                                 .into();
                     }
                     Err(err) => {
@@ -7632,9 +7898,14 @@ impl Launcher {
                 self.toggle_bundled_mod(id)?;
             }
             Some(Action::GameFiles) => {
-                self.catalog.status = if crate::platform::open_documents(crate::document_store::ROOT) {
+                self.catalog.status = if crate::platform::open_documents(
+                    crate::document_store::ROOT,
+                ) {
                     "تم فتح ملفات اللعبة. العوالم والمودات والحزم والشيدرز والتقارير متوفرة هنا."
-                } else { "افتح ملفات النظام / Horizon Android." }.into();
+                } else {
+                    "افتح ملفات النظام / Horizon Android."
+                }
+                .into();
             }
             Some(Action::WorldFiles) => {
                 let id = crate::document_store::folder_id(self.catalog.config.profile, "worlds");
@@ -7647,7 +7918,9 @@ impl Launcher {
                 self.catalog.config.worker_limit = limit.min(64);
                 self.catalog.config.save(&self.home)?;
                 self.chooser = None;
-                self.catalog.status = "تم حفظ حد خيوط الـ chunk. يُطبّق عند اللعب القادم ولا تتغير خيوط المحرك الأخرى.".into();
+                self.catalog.status =
+                    "تم حفظ حد خيوط الـ chunk. يُطبّق عند اللعب القادم ولا تتغير خيوط المحرك الأخرى."
+                        .into();
             }
             Some(Action::DisplayHz) => self.open_chooser(chooser::Kind::DisplayHz),
             Some(Action::ChooseDisplayHz(hz)) => {
@@ -8155,7 +8428,10 @@ impl Launcher {
                 self.catalog.config.save(&self.home)?;
                 self.catalog.status = if self.catalog.config.record_performance {
                     "يبدأ التسجيل عند اللعب. التوقيت المفصل يضيف حملًا. عد هنا لحفظ التقرير."
-                } else { "تسجيل الأداء متوقف." }.into();
+                } else {
+                    "تسجيل الأداء متوقف."
+                }
+                .into();
             }
             Some(Action::ExportPerformance) => {
                 self.catalog.status = match crate::performance::export(&self.home) {
@@ -8201,8 +8477,7 @@ impl Launcher {
                     match crate::documents::begin_into_dir(self.home.join("backgrounds")) {
                         Ok(()) => {
                             self.catalog.status =
-                                "اختر ملف GIF للخلفية المخصصة (الصور تُتجاهل)."
-                                    .into();
+                                "اختر ملف GIF للخلفية المخصصة (الصور تُتجاهل).".into();
                         }
                         Err(error) => self.catalog.status = error,
                     }
@@ -8322,7 +8597,9 @@ impl Launcher {
                     let game_home = self.catalog.config.game_home(&self.home);
                     crate::document_store::sync_mods_folder(&game_home);
                     let path = if let Some(bid) = item.file.strip_prefix("builtin:") {
-                        game_home.join("horizon-mods").join(format!("{bid}.mod.json"))
+                        game_home
+                            .join("horizon-mods")
+                            .join(format!("{bid}.mod.json"))
                     } else {
                         let direct = game_home.join(&item.file);
                         if direct.exists() {
@@ -8471,8 +8748,7 @@ impl Launcher {
             Some(Action::FmOpenRename(idx)) => {
                 if let Some(entry) = self.catalog.fm_entries.get(idx).cloned() {
                     if crate::document_store::is_protected_root_folder(&entry.rel_path) {
-                        self.catalog.status =
-                            "لا يمكن إعادة تسمية المجلدات الجذرية للملف.".into();
+                        self.catalog.status = "لا يمكن إعادة تسمية المجلدات الجذرية للملف.".into();
                     } else {
                         self.catalog.fm_input_text = entry.name;
                         self.catalog.fm_modal = Some(crate::catalog::FmModal::Rename {
@@ -8486,8 +8762,7 @@ impl Launcher {
             Some(Action::FmOpenRenameSelected) => {
                 if let Some(rel) = self.catalog.fm_selected.iter().next().cloned() {
                     if crate::document_store::is_protected_root_folder(&rel) {
-                        self.catalog.status =
-                            "لا يمكن إعادة تسمية المجلدات الجذرية للملف.".into();
+                        self.catalog.status = "لا يمكن إعادة تسمية المجلدات الجذرية للملف.".into();
                     } else {
                         let cur_name = rel.rsplit_once('/').map_or(rel.as_str(), |(_, n)| n);
                         self.catalog.fm_input_text = cur_name.to_owned();
@@ -8506,8 +8781,7 @@ impl Launcher {
             Some(Action::FmRequestDeleteSingle(idx)) => {
                 if let Some(entry) = self.catalog.fm_entries.get(idx).cloned() {
                     if crate::document_store::is_protected_root_folder(&entry.rel_path) {
-                        self.catalog.status =
-                            "لا يمكن حذف المجلدات الجذرية للملف.".into();
+                        self.catalog.status = "لا يمكن حذف المجلدات الجذرية للملف.".into();
                     } else {
                         self.catalog.fm_modal = Some(crate::catalog::FmModal::ConfirmDelete {
                             paths: vec![entry.rel_path],
@@ -8527,8 +8801,7 @@ impl Launcher {
                         .cloned()
                         .collect();
                     if paths.is_empty() {
-                        self.catalog.status =
-                            "لا يمكن حذف المجلدات الجذرية للملف.".into();
+                        self.catalog.status = "لا يمكن حذف المجلدات الجذرية للملف.".into();
                     } else {
                         self.catalog.fm_modal =
                             Some(crate::catalog::FmModal::ConfirmDelete { paths });
@@ -8624,7 +8897,8 @@ impl Launcher {
                         Err(e) => self.catalog.status = e,
                     }
                 } else {
-                    self.catalog.status = "اختر ملفًا أو مجلدًا (أو اضغط تصدير في أي صف) للتصدير.".into();
+                    self.catalog.status =
+                        "اختر ملفًا أو مجلدًا (أو اضغط تصدير في أي صف) للتصدير.".into();
                 }
             }
             Some(Action::OpenUpdateScreen) => {
@@ -9124,8 +9398,7 @@ fn decode_custom_gif(
         } else {
             (sw, (sw * ROWS / COLS).max(1))
         };
-        let cropped =
-            imageops::crop_imm(&buffer, (sw - cw) / 2, (sh - ch) / 2, cw, ch).to_image();
+        let cropped = imageops::crop_imm(&buffer, (sw - cw) / 2, (sh - ch) / 2, cw, ch).to_image();
         let small = imageops::resize(&cropped, COLS, ROWS, imageops::FilterType::Triangle);
         let mut cells = Vec::with_capacity((COLS * ROWS) as usize);
         for pixel in small.pixels() {

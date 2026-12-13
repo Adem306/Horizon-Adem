@@ -108,9 +108,18 @@ recovery and can sit left or right of the hotbar.
 Action to choose a keyboard key, or press a physical key while the picker is open.
 For example, a Z button holds Z until its finger is released, using the same
 key bindings as a keyboard. Position, size and opacity are editable per scheme.
-Up to 32 custom buttons are supported, including duplicate keys. Removing a
+Up to 128 custom controls are supported, including multi-key buttons. Removing a
 custom button deletes that binding; removing a built-in hides it. Done saves;
-Cancel/Android Back restores the previous layout. Multi-key macros are not implemented.
+Cancel/Android Back restores the previous layout.
+
+**Import Layout** accepts Zalith Launcher Version 8 JSON alongside the existing
+MCPE and GoyControl presets. Zalith buttons, four key slots, appearance, visibility,
+toggle/swipe/pass-through behavior and `FREE` drawer groups are imported as an
+independent GoyControl profile; imported coordinates are evaluated against the
+current screen dimensions. Other Zalith versions and drawer orientations are
+rejected rather than partially imported. The import report lists unmapped keycodes
+and other properties that could not be represented; those raw keycodes remain
+saved with the button but do not generate input.
 
 The top row includes F3, chat, pause, Options and F5 perspective. The auxiliary
 `...` drawer retains F1–F12 and other Java keys. Multiple fingers or **Hold F3**
